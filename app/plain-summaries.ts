@@ -1,3 +1,5 @@
+import { __, getLanguage } from './i18n/index.ts';
+
 // One plain sentence per structure for readers new to anatomy.
 // Keys are lower-case anatomical names without a side, except where the side
 // changes the meaning, as in the heart chambers.
@@ -163,7 +165,7 @@ const ORDINAL = '(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|t
 // Accepts a model name such as "Long head of right biceps brachii" or
 // "Trigeminal nerve (V)". Returns nothing unless the whole structure, or a
 // named head, part, wall or cavity of it, has its own sentence.
-export function plainSummary(name: string): string | undefined {
+function lookupPlainSummary(name: string): string | undefined {
   const full = name
     .toLowerCase()
     .trim()
@@ -186,4 +188,9 @@ export function plainSummary(name: string): string | undefined {
     }
   }
   return undefined;
+}
+
+export function plainSummary(name: string, lang: string = getLanguage()): string | undefined {
+  const text = lookupPlainSummary(name);
+  return text && lang !== 'en' ? __(text, undefined, lang) : text;
 }

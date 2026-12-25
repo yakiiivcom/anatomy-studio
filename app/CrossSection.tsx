@@ -23,6 +23,7 @@ import {
 import type { Atlas, ClipAxis, ClipPlane, Concept, Sex } from './anatomy';
 import { ctFootprint, sectionBounds } from './ct-reference';
 import { displayName } from './discovery';
+import { useI18n, useLanguage } from './i18n/index';
 import { isEstimatedThoraxNerve } from './male-thorax-nerves';
 import { liveClip, moveClip, onClipRelease, setClipLabel, subscribeClip } from './section-bridge';
 import {
@@ -131,6 +132,8 @@ function Track({ vertical, at, text, ends, ticks, marks, step, page, toEnd, move
   moveTo: (at: number) => void;
   release: () => void;
 }) {
+  useLanguage();
+  const __ = useI18n();
   const [ref, size] = useSize<HTMLDivElement>();
   const start = useRef<{ x: number; y: number } | null>(null);
   const length = vertical ? size.height : size.width;
@@ -164,13 +167,13 @@ function Track({ vertical, at, text, ends, ticks, marks, step, page, toEnd, move
   );
   return (
     <div className="section-track" data-vertical={vertical || undefined}>
-      {vertical ? stepButton('Up one step', ChevronUp, 1) : stepButton('One step left', ChevronLeft, -1)}
+      {vertical ? stepButton(__('Up one step'), ChevronUp, 1) : stepButton(__('One step left'), ChevronLeft, -1)}
       <div
         ref={ref}
         className="section-rail"
         role="slider"
         tabIndex={0}
-        aria-label="Position of the cut"
+        aria-label={__('Position of the cut')}
         aria-orientation={vertical ? 'vertical' : 'horizontal'}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -196,11 +199,11 @@ function Track({ vertical, at, text, ends, ticks, marks, step, page, toEnd, move
         <i className="section-line" />
         {marks.map((mark) => <i key={mark} className="section-mark" style={place(mark)} />)}
         {shown.map((tick) => (
-          <span key={tick.key} className="section-tick" data-go={tick.at} style={place(tick.at)}>{tick.text}</span>
+          <span key={tick.key} className="section-tick" data-go={tick.at} style={place(tick.at)}>{__(tick.text)}</span>
         ))}
         <b className="section-thumb" style={place(at)} />
       </div>
-      {vertical ? stepButton('Down one step', ChevronDown, -1) : stepButton('One step right', ChevronRight, 1)}
+      {vertical ? stepButton(__('Down one step'), ChevronDown, -1) : stepButton(__('One step right'), ChevronRight, 1)}
       {ends && <span className="section-ends"><span>{ends[0]}</span><span>{ends[1]}</span></span>}
     </div>
   );
@@ -211,6 +214,8 @@ function PlaneImage({ manifest, mode, axis, across, alt, held, onStep }: {
   manifest: SectionManifest; mode: SectionMode; axis: ClipAxis; across: number; alt: string;
   held: boolean; onStep: (direction: 1 | -1) => void;
 }) {
+  useLanguage();
+  const __ = useI18n();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [volume, setVolume] = useState<Volume | null>(null);
   const [percent, setPercent] = useState(0);
@@ -293,11 +298,11 @@ function PlaneImage({ manifest, mode, axis, across, alt, held, onStep }: {
       {[...(axis === 'z' ? 'SIRL' : 'SIAP')].map((letter, i) => (
         <span key={letter} className="section-letter" data-edge={'tblr'[i]} aria-hidden="true">{letter}</span>
       ))}
-      {!volume && !failed && !held && <p className="section-wait" role="status">Building this view {percent}%</p>}
+      {!volume && !failed && !held && <p className="section-wait" role="status">{__('Building this view {percent}%', { percent })}</p>}
       {failed && !held && (
         <div className="section-hold" role="status">
-          <span>The images did not load.</span>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+          <span>{__('The images did not load.')}</span>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>{__('Try again')}</button>
         </div>
       )}
     </div>
@@ -308,6 +313,8 @@ export function CrossSection({
   atlas, images, visible, clip: saved, selected, chosen, paused,
   onChange, onClose, onReassemble, onSelect, onOpen,
 }: Props) {
+  useLanguage();
+  const __ = useI18n();
   const clip = useSyncExternalStore(subscribeClip, () => liveClip(saved)!);
   const { axis } = clip;
   const root = useRef<HTMLElement>(null);
@@ -428,13 +435,15 @@ export function CrossSection({
   const level = shown && !outside ? shown.slice.level : levelAt(imageY, other ? other.levels : levels)?.level;
   const zone = zones.find((z) => modelY >= z.lo && modelY < z.hi);
   const place = level ? levelName(level, source ?? atlas.sex ?? 'male') : '';
+  const placeLabel = place ? __(place) : '';
+  const plane = !transverse ? planeName(axis, coordinate, spine) : '';
   const title = paused
-    ? 'Cross section'
+    ? __('Cross section')
     : !transverse
-      ? capital(planeName(axis, coordinate, spine)) || (axis === 'z' ? 'Coronal cut' : 'Sagittal cut')
+      ? (plane ? capital(__(plane)) : '') || (axis === 'z' ? __('Coronal cut') : __('Sagittal cut'))
       : level
-        ? place ? `${level}, ${place}` : level
-        : zone ? capital(zone.name) : 'Cross section';
+        ? placeLabel ? `${level}, ${placeLabel}` : level
+        : zone ? capital(__(zone.name)) : __('Cross section');
   const tag = paused || !transverse ? '' : level ?? zone?.short ?? '';
   useEffect(() => setClipLabel(tag), [tag]);
 
@@ -490,14 +499,14 @@ export function CrossSection({
   }, [entry, estimated, outside, paused, transverse, selected, parts]);
   const target = useMemo(() => (selected.length ? sectionBounds(parts, selected, axis) : null), [parts, selected, axis]);
   const selectedName = chosen
-    ? displayName(chosen.name, 'en')
+    ? displayName(chosen.name)
     : selected.length === 1
-      ? displayName(parts.get(selected[0])?.name ?? 'Structure', 'en')
-      : `${selected.length} structures`;
+      ? parts.get(selected[0]) ? displayName(parts.get(selected[0])!.name) : __('Structure')
+      : __('{count} structures', { count: selected.length });
   const cuts = !!target && coordinate >= target.lo && coordinate <= target.hi;
   const away = !target || cuts ? '' : transverse
-    ? coordinate > target.hi ? 'below this cut' : 'above this cut'
-    : 'not in this cut';
+    ? coordinate > target.hi ? __('below this cut') : __('above this cut')
+    : __('not in this cut');
 
   const core = useMemo(() => {
     const known = modelStack.length
@@ -538,29 +547,42 @@ export function CrossSection({
   };
 
   const across = shown ? acrossImage(shown.manifest, axis, coordinate) : 0.5;
-  const count = stack.length && transverse && !outside ? `, image ${index + 1} of ${stack.length}` : '';
+  const trackText = stack.length && transverse && !outside
+    ? __('{title}, image {current} of {total}', { title, current: index + 1, total: stack.length })
+    : title;
   const credits = [...new Set(stack.map((s) => s.manifest))];
   const extraLumbar = source === 'female' && (level === 'L5' || level === 'L6');
-  const ownNote = level && !outside && transverse && source === 'female'
+  const rawNote = level && !outside && transverse && source === 'female'
     ? extraLumbar
       ? 'This donor has six lumbar-type vertebrae. L6 lies immediately above the sacrum.'
       : labelled?.SECTION_NOTES[level]
     : undefined;
-  const typical = level && !outside && transverse && !ownNote ? LEVEL_LANDMARKS[level] : undefined;
+  const ownNote = rawNote ? __(rawNote) : undefined;
+  const rawTypical = level && !outside && transverse && !ownNote ? LEVEL_LANDMARKS[level] : undefined;
+  const typical = rawTypical ? __(rawTypical) : undefined;
 
   const [lead, ...where] = title.split(', ');
 
   let hold: { text: string; action?: string; run?: () => void } | null = null;
-  if (paused) hold = { text: 'Images pause while parts are apart.', action: 'Put the parts back', run: onReassemble };
-  else if (failed) hold = { text: 'The images did not load.', action: 'Try again', run: () => setAttempt((n) => n + 1) };
+  if (paused) hold = { text: __('Images pause while parts are apart.'), action: __('Put the parts back'), run: onReassemble };
+  else if (failed) hold = { text: __('The images did not load.'), action: __('Try again'), run: () => setAttempt((n) => n + 1) };
   else if (outside && bounds) {
     const edge = outside === 'above' ? stack[stack.length - 1] : stack[0];
     const y = toModel(edge.at);
     hold = reachable(y)
-      ? { text: `The cut is ${outside} the scans.`, action: `Go to ${edge.slice.level}`, run: () => goTo(y) }
-      : { text: `The scans cover ${stack[stack.length - 1].slice.level} to ${stack[0].slice.level} only.` };
+      ? {
+          text: outside === 'above' ? __('The cut is above the scans.') : __('The cut is below the scans.'),
+          action: __('Go to {level}', { level: edge.slice.level }),
+          run: () => goTo(y),
+        }
+      : {
+          text: __('The scans cover {top} to {bottom} only.', {
+            top: stack[stack.length - 1].slice.level,
+            bottom: stack[0].slice.level,
+          }),
+        };
   } else if (!transverse && shown && (across < 0 || across > 1)) {
-    hold = { text: 'The cut is outside the scans.', action: 'Go to the middle', run: () => goTo(startCoordinate(parts, axis, []) ?? coordinate) };
+    hold = { text: __('The cut is outside the scans.'), action: __('Go to the middle'), run: () => goTo(startCoordinate(parts, axis, []) ?? coordinate) };
   }
 
   const bare = !images;
@@ -573,8 +595,8 @@ export function CrossSection({
     <Track
       vertical={transverse}
       at={at}
-      text={title + count}
-      ends={axis === 'z' ? ['Front', 'Back'] : axis === 'x' ? ['Patient’s right', 'Patient’s left'] : undefined}
+      text={trackText}
+      ends={axis === 'z' ? [__('Front'), __('Back')] : axis === 'x' ? [__('Patient’s right'), __('Patient’s left')] : undefined}
       ticks={ticks}
       marks={marks}
       step={step}
@@ -591,7 +613,7 @@ export function CrossSection({
     <section
       ref={root}
       className="section-panel panel"
-      aria-label="Cross section"
+      aria-label={__('Cross section')}
       data-expanded={large || undefined}
       data-more={more || undefined}
       data-reading={(reading && selected.length > 0) || undefined}
@@ -603,19 +625,19 @@ export function CrossSection({
       }}
     >
       {reading && selected.length > 0 && (
-        <button type="button" className="section-return" onClick={() => setReading(false)}>Back to the cross section</button>
+        <button type="button" className="section-return" onClick={() => setReading(false)}>{__('Back to the cross section')}</button>
       )}
       <header className="section-head">
         <h2>{lead}{where.length > 0 && <span> {where.join(', ')}</span>}</h2>
-        <button type="button" className="icon-button" aria-expanded={more} aria-label="More about this cut" title="More" onClick={() => setMore(!more)}><Ellipsis /></button>
+        <button type="button" className="icon-button" aria-expanded={more} aria-label={__('More about this cut')} title={__('More')} onClick={() => setMore(!more)}><Ellipsis /></button>
         {canEnlarge && (
-          <button type="button" className="icon-button" aria-pressed={expanded} aria-label="Large image"
-            title={expanded ? 'Smaller image' : 'Larger image'}
+          <button type="button" className="icon-button" aria-pressed={expanded} aria-label={__('Large image')}
+            title={expanded ? __('Smaller image') : __('Larger image')}
             onClick={() => { setExpanded(!expanded); setReading(false); }}>
             {expanded ? <Minimize2 /> : <Maximize2 />}
           </button>
         )}
-        <button type="button" className="icon-button close" aria-label="Close cross section" title="Close (S)" onClick={onClose}><X /></button>
+        <button type="button" className="icon-button close" aria-label={__('Close cross section')} title={__('Close (S)')} onClick={onClose}><X /></button>
       </header>
 
       <div className="section-view" data-vertical={transverse || undefined}>
@@ -624,15 +646,15 @@ export function CrossSection({
             {shown && rebuilt ? (
               <>
                 <PlaneImage key={`${shown.manifest.source}:${mode}`} manifest={shown.manifest} mode={mode} axis={axis} across={across} held={!!hold} onStep={step}
-                  alt={`${mode === 'photo' ? 'Photograph' : 'CT'}, ${title}`} />
-                <p className="section-credit">Donated body. Courtesy of the U.S. National Library of Medicine. Images may differ from NLM’s latest data.</p>
-                <div className="section-types" role="group" aria-label="Image type">
+                  alt={__('{mode}, {title}', { mode: mode === 'photo' ? __('Photograph') : __('CT'), title })} />
+                <p className="section-credit">{__('Donated body. Courtesy of the U.S. National Library of Medicine. Images may differ from NLM’s latest data.')}</p>
+                <div className="section-types" role="group" aria-label={__('Image type')}>
                   {PLANE_MODES.map(({ mode: m, name }) => (
-                    <button key={m} type="button" aria-pressed={mode === m} onClick={() => setWanted(m)}>{name}</button>
+                    <button key={m} type="button" aria-pressed={mode === m} onClick={() => setWanted(m)}>{__(name)}</button>
                   ))}
                 </div>
                 <p className="section-how">
-                  {axis === 'z' ? 'You are facing the patient: their right is on your left.' : 'You are looking from the patient’s left: the front is on your left.'}
+                  {axis === 'z' ? __('You are facing the patient: their right is on your left.') : __('You are looking from the patient’s left: the front is on your left.')}
                 </p>
               </>
             ) : shown ? (
@@ -655,8 +677,8 @@ export function CrossSection({
                 donor={source}
                 line={transverse ? undefined : { across: axis === 'z' ? 'x' : 'y', at: across }}
               />
-            ) : <div className="section-stage section-empty">{!hold && <p className="section-wait" role="status">Loading images</p>}</div>}
-            {other && <span className="section-badge">Female donor, a different person</span>}
+            ) : <div className="section-stage section-empty">{!hold && <p className="section-wait" role="status">{__('Loading images')}</p>}</div>}
+            {other && <span className="section-badge">{__('Female donor, a different person')}</span>}
             {hold && (
               <div className="section-hold" role="status">
                 <span>{hold.text}</span>
@@ -666,11 +688,11 @@ export function CrossSection({
           </div>
         )}
         {!beside && track}
-        <button type="button" className="section-link section-flip section-extra" title="Keep the other half of the body" aria-pressed={!!clip.flip}
-          onClick={() => onChange({ ...clip, flip: !clip.flip })}>Flip side</button>
-        <div className="section-ways" role="group" aria-label="Direction of the cut">
+        <button type="button" className="section-link section-flip section-extra" title={__('Keep the other half of the body')} aria-pressed={!!clip.flip}
+          onClick={() => onChange({ ...clip, flip: !clip.flip })}>{__('Flip side')}</button>
+        <div className="section-ways" role="group" aria-label={__('Direction of the cut')}>
           {DIRECTIONS.map(({ axis: way, name, term }) => (
-            <button key={way} type="button" title={name} aria-label={`${term}, ${name.toLowerCase()}`} aria-pressed={axis === way} onClick={() => changeAxis(way)}>{term}</button>
+            <button key={way} type="button" title={__(name)} aria-label={__('{term}, {name}', { term: __(term), name: __(name).toLowerCase() })} aria-pressed={axis === way} onClick={() => changeAxis(way)}>{__(term)}</button>
           ))}
         </div>
       </div>
@@ -680,43 +702,43 @@ export function CrossSection({
           <button type="button" className="section-link section-extra" onClick={() => {
             setDonor(!donor);
             setWanted(donor ? 'soft' : 'photo');
-          }}>{donor ? 'Back to the male CT' : 'See a photograph of this level (female donor)'}</button>
+          }}>{donor ? __('Back to the male CT') : __('See a photograph of this level (female donor)')}</button>
         )}
         {near && transverse && !hold && !labels && (
-          <button type="button" className="section-link section-extra" onClick={() => goTo(toModel(near.entry.at))}>Go to the nearest labeled slice ({near.entry.slice.level})</button>
+          <button type="button" className="section-link section-extra" onClick={() => goTo(toModel(near.entry.at))}>{__('Go to the nearest labeled slice ({level})', { level: near.entry.slice.level })}</button>
         )}
         {selected.length > 0 && !paused && (
           <div className="section-selected" data-cut={cuts || undefined}>
             <span>{selectedName}{away ? `, ${away}` : ''}</span>
             {!cuts && target && (
-              <button type="button" className="section-link" onClick={() => goTo((target.lo + target.hi) / 2)}>Cut through it</button>
+              <button type="button" className="section-link" onClick={() => goTo((target.lo + target.hi) / 2)}>{__('Cut through it')}</button>
             )}
-            <button type="button" className="section-link section-read" onClick={() => { setExpanded(false); setReading(true); }}>Read about it</button>
-            {estimated && source === 'male' && <small>Diagrams and estimated structures have no box on the CT.</small>}
+            <button type="button" className="section-link section-read" onClick={() => { setExpanded(false); setReading(true); }}>{__('Read about it')}</button>
+            {estimated && source === 'male' && <small>{__('Diagrams and estimated structures have no box on the CT.')}</small>}
           </div>
         )}
-        {ownNote ? <p className={extraLumbar ? undefined : 'section-extra'}>{ownNote}</p> : typical && <p className="section-extra"><strong>Typical landmarks at this level</strong> {typical}</p>}
-        {bare && <p>This skeleton has no matching images. The cut still works on the model.</p>}
+        {ownNote ? <p className={extraLumbar ? undefined : 'section-extra'}>{ownNote}</p> : typical && <p className="section-extra"><strong>{__('Typical landmarks at this level')}</strong> {typical}</p>}
+        {bare && <p>{__('This skeleton has no matching images. The cut still works on the model.')}</p>}
         {credits.length > 0 && (
           <div className="section-source section-extra">
             {source === 'female' ? (
               <>
-                <p>Photographs show a real body donated for science. Images are matched to the model by vertebral level. The pose differs from the model.</p>
+                <p>{__('Photographs show a real body donated for science. Images are matched to the model by vertebral level. The pose differs from the model.')}</p>
                 {!rebuilt && (
                   <ul>
-                    <li>The photograph and CT do not line up exactly, because the body shifted between the scan and freezing.</li>
-                    <li>Blue areas in the bowel and stomach are frozen medium filling gas spaces.</li>
-                    <li>The CT was made without contrast.</li>
-                    <li>She has six lumbar vertebrae instead of the usual five.</li>
+                    <li>{__('The photograph and CT do not line up exactly, because the body shifted between the scan and freezing.')}</li>
+                    <li>{__('Blue areas in the bowel and stomach are frozen medium filling gas spaces.')}</li>
+                    <li>{__('The CT was made without contrast.')}</li>
+                    <li>{__('She has six lumbar vertebrae instead of the usual five.')}</li>
                   </ul>
                 )}
-                {rebuilt && <p>This view is rebuilt from {stack.length} transverse images about 5 mm apart, and its place in the model is approximate. Blue areas are frozen medium filling gas spaces.</p>}
+                {rebuilt && <p>{__('This view is rebuilt from {count} transverse images about 5 mm apart, and its place in the model is approximate. Blue areas are frozen medium filling gas spaces.', { count: stack.length })}</p>}
               </>
-            ) : <p>Two people were scanned, and neither is the person in the model. The scans are matched to the model by level. Boxes show the bounds of the selected model part, not an outline in the scan.</p>}
+            ) : <p>{__('Two people were scanned, and neither is the person in the model. The scans are matched to the model by level. Boxes show the bounds of the selected model part, not an outline in the scan.')}</p>}
             {credits.map((m) => (
               <p key={m.source}>
                 {rebuilt && m.numbering && <>{m.numbering} </>}{m.source}. {source !== 'female' && m.credit ? `${m.credit}. ` : ''}
-                {m.license.startsWith('https:') ? <a href={m.license} target="_blank" rel="noopener noreferrer">Terms</a> : m.license}
+                {m.license.startsWith('https:') ? <a href={m.license} target="_blank" rel="noopener noreferrer">{__('Terms')}</a> : m.license}
               </p>
             ))}
           </div>

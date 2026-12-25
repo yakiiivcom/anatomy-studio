@@ -1,5 +1,7 @@
 // First-visit hints. Each line disappears once the visitor has done it with the
 // real controls. This file holds the rules, without any DOM or React state.
+import { __, getLanguage } from './i18n/index.ts';
+
 export type HintId = 'turn' | 'select' | 'inside' | 'back';
 export const HINTS: HintId[] = ['turn', 'select', 'inside', 'back'];
 
@@ -44,18 +46,27 @@ export function currentHint({ done }: HintProgress, state: HintState): HintId | 
 }
 
 /** `keys` is the wording for someone using a keyboard. */
-export function hintText(id: HintId, listOpen: boolean): { act: string; keys?: string } {
+export function hintText(id: HintId, listOpen: boolean, lang: string = getLanguage()): { act: string; keys?: string } {
   switch (id) {
     case 'turn':
-      return { act: 'Drag to turn the body', keys: 'Press the arrow keys to turn the body' };
+      return {
+        act: __('Drag to turn the body', undefined, lang),
+        keys: __('Press the arrow keys to turn the body', undefined, lang),
+      };
     case 'select':
-      return { act: 'Select any part to read about it', keys: 'Press / to find a part by name' };
+      return {
+        act: __('Select any part to read about it', undefined, lang),
+        keys: __('Press / to find a part by name', undefined, lang),
+      };
     case 'inside':
       return listOpen
-        ? { act: 'To look inside, choose Heart under Systems' }
-        : { act: 'To look inside, open Layers, then Heart', keys: 'Press L for Layers, then choose Heart' };
+        ? { act: __('To look inside, choose Heart under Systems', undefined, lang) }
+        : {
+            act: __('To look inside, open Layers, then Heart', undefined, lang),
+            keys: __('Press L for Layers, then choose Heart', undefined, lang),
+          };
     case 'back':
-      return { act: 'Choose Show all to bring the body back' };
+      return { act: __('Choose Show all to bring the body back', undefined, lang) };
   }
 }
 

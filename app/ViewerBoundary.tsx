@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
+import { __ } from "./i18n/index";
 
 export class ViewerBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -14,15 +15,16 @@ export class ViewerBoundary extends Component<{ children: ReactNode }, { failed:
       <main className="viewer-recovery">
         <section role="alert">
           <span className="overline">Anatomy Studio</span>
-          <h1>The viewer stopped responding.</h1>
+          <h1>{__("The viewer stopped responding.")}</h1>
           <p>
-            Reload this view or open the male atlas with the default layers. Neither option clears
-            saved study progress.
+            {__(
+              "Reload this view or open the male atlas with the default layers. Neither option clears saved study progress.",
+            )}
           </p>
           <button className="primary" onClick={() => location.reload()}>
-            <RotateCcw /> Reload this view
+            <RotateCcw /> {__("Reload this view")}
           </button>
-          <a href="?body=male">Open the male atlas</a>
+          <a href="?body=male">{__("Open the male atlas")}</a>
         </section>
       </main>
     );

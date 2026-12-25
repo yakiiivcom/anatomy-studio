@@ -1,4 +1,5 @@
 import { labLandmarks } from './lab-landmarks.ts';
+import { __, getLanguage } from './i18n/index.ts';
 
 export type MedicalCard = {
   summary: string;
@@ -5624,7 +5625,7 @@ function lookupDirect(key: string): MedicalCard | undefined {
   return CARDS[key] ?? CARDS[ALIASES[key] ?? ''];
 }
 
-export function medicalCard(name: string): MedicalCard | undefined {
+function lookupMedicalCard(name: string): MedicalCard | undefined {
   const raw = name.toLowerCase().trim();
   if (/proper palmar digital branch(?:es)? of (?:(?:left|right) )?median nerve/.test(raw))
     return CARDS['median palmar digital branches'];
@@ -5725,6 +5726,21 @@ export function medicalCard(name: string): MedicalCard | undefined {
   if (norm.startsWith('interosseous membrane')) return CARDS['interosseous membrane'];
 
   return undefined;
+}
+
+export function medicalCard(name: string, lang: string = getLanguage()): MedicalCard | undefined {
+  const card = lookupMedicalCard(name);
+  if (!card || lang === 'en') return card;
+  return {
+    ...card,
+    summary: __(card.summary, undefined, lang),
+    ...(card.function ? { function: __(card.function, undefined, lang) } : {}),
+    ...(card.attachments ? { attachments: __(card.attachments, undefined, lang) } : {}),
+    ...(card.innervation ? { innervation: __(card.innervation, undefined, lang) } : {}),
+    ...(card.bloodSupply ? { bloodSupply: __(card.bloodSupply, undefined, lang) } : {}),
+    ...(card.explore ? { explore: __(card.explore, undefined, lang) } : {}),
+    ...(card.clinical ? { clinical: __(card.clinical, undefined, lang) } : {}),
+  };
 }
 
 export const MEDICAL_CARD_COUNT = Object.keys(CARDS).length;

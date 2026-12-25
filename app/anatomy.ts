@@ -1,5 +1,6 @@
 import { isThoraxFit } from './thorax-fit.ts';
 import { isEstimatedThoraxNerve } from './male-thorax-nerves.ts';
+import { __, getLanguage } from './i18n/index.ts';
 export type SystemId = 'skeletal'|'muscular'|'arterial'|'venous'|'nervous'|'digestive'|'respiratory'|'urinary'|'reproductive'|'lymphatic'|'endocrine'|'integumentary'|'connective'|'sensory'|'cardiac'|'pregnancy'|'brain'|'borrowed'|'donor-muscle';
 export type Sex = 'male'|'female';
 export const SYSTEMS: {id:SystemId;name:string;color:string;description:string}[] = [
@@ -57,7 +58,17 @@ export const EDITIONS:Edition[] = [
   suggestions:['heart','brain','uterus','ovary','liver','kidney','tongue','mammary gland'],
   hidden:['reproductive']},
 ];
-export const edition = (sex:Sex) => EDITIONS.find(e=>e.sex===sex) ?? EDITIONS[0];
+export const edition = (sex:Sex, lang:string = getLanguage()): Edition => {
+ const base = EDITIONS.find(e=>e.sex===sex) ?? EDITIONS[0];
+ if (lang === 'en') return base;
+ return {
+  ...base,
+  label: __(base.label, undefined, lang),
+  caption: __(base.caption, undefined, lang),
+  summary: __(base.summary, undefined, lang),
+  limits: __(base.limits, undefined, lang),
+ };
+};
 /** Systems a reference body starts with switched off, on top of those left out of
  * DEFAULT_VISIBLE for every body. They stay listed, so a reader can switch them on. */
 export const defaultVisible = (sex:Sex):SystemId[] => {const off=edition(sex).hidden;return DEFAULT_VISIBLE.filter(id=>!off.includes(id));};
@@ -404,7 +415,10 @@ const KEYS_BY_LENGTH = Object.keys(EXPLANATIONS).sort((a,b)=>b.length-a.length);
 /** Many source names qualify a structure the atlas already explains, as in
  * `Intervertebral disk of third lumbar vertebra`. Fall back to the structure. */
 const qualified = (name:string) => KEYS_BY_LENGTH.find(key=>name.startsWith(`${key} `)||name.endsWith(` ${key}`));
-export const systemName = (id:SystemId) => SYSTEMS.find(s=>s.id===id)?.name ?? '';
+export const systemName = (id:SystemId, lang:string = getLanguage()) => {
+ const baseName = SYSTEMS.find(s=>s.id===id)?.name ?? '';
+ return baseName && lang !== 'en' ? __(baseName, undefined, lang) : baseName;
+};
 
 const entryFor = (name:string) => {
  const key=name.toLowerCase().trim(),base=shared(key);
@@ -413,8 +427,9 @@ const entryFor = (name:string) => {
 /** True when the atlas describes this structure itself, rather than falling back
  * to its system. The interface labels the fallback so the difference is visible. */
 export const described = (name:string) => entryFor(name)!==undefined;
-export function explanation(name:string,system:SystemId,sex:Sex='male'){
- return entryFor(name) ?? SYSTEM_NOTES[sex][system] ?? SYSTEMS.find(s=>s.id===system)?.description ?? '';
+export function explanation(name:string,system:SystemId,sex:Sex='male',lang:string=getLanguage()){
+ const englishText = entryFor(name) ?? SYSTEM_NOTES[sex][system] ?? SYSTEMS.find(s=>s.id===system)?.description ?? '';
+ return englishText && lang !== 'en' ? __(englishText, undefined, lang) : englishText;
 }
 
 export type ProvenanceTier = 'native' | 'mirrored' | 'registered' | 'approximate';
@@ -521,34 +536,51 @@ export function femaleRegistration(parts: Part[]) {
  return undefined;
 }
 
-export function fitSummary(sex: Sex | undefined, parts: Part[], isBoneHub: boolean) {
+export function fitSummary(sex: Sex | undefined, parts: Part[], isBoneHub: boolean, lang: string = getLanguage()) {
  if (isBoneHub) return null;
+ let label: string | null = null;
  const registered = sex === 'female' ? femaleRegistration(parts) : undefined;
- if (registered) return registered.label;
- const ids = parts.map(p => p.id);
- const warning = thoraxFitWarning(sex, ids);
- if (warning) return warning.label;
- const tiers = new Set(ids.map(id => provenanceOf(sex, id)));
- if (tiers.has('approximate')) return 'Reconstruction · Approximate shape';
- if (tiers.has('registered') || parts.some(p => p.fittedSource)) return 'Fitted anatomy · Approximate position';
- return null;
+ if (registered) {
+  label = registered.label;
+ } else {
+  const ids = parts.map(p => p.id);
+  const warning = thoraxFitWarning(sex, ids);
+  if (warning) {
+   label = warning.label;
+  } else {
+   const tiers = new Set(ids.map(id => provenanceOf(sex, id)));
+   if (tiers.has('approximate')) label = 'Reconstruction · Approximate shape';
+   else if (tiers.has('registered') || parts.some(p => p.fittedSource)) label = 'Fitted anatomy · Approximate position';
+  }
+ }
+ return label && lang !== 'en' ? __(label, undefined, lang) : label;
 }
 
 export function provenanceLabel(
  sex: Sex | undefined,
  ids: string[],
  isBoneHub = false,
+ lang: string = getLanguage(),
 ): { label: string; detail: string } {
+ let result: { label: string; detail: string };
  if (isBoneHub) {
-  return { label: 'Native', detail: 'Visible Human Female CT scan, original pose' };
+  result = { label: 'Native', detail: 'Visible Human Female CT scan, original pose' };
+ } else {
+  const seen = new Set(ids.map((id) => provenanceOf(sex, id)));
+  const tiers = PROVENANCE_ORDER.filter((t) => seen.has(t));
+  if (tiers.length === 0) result = PROVENANCE_META.native;
+  else if (tiers.length === 1) result = PROVENANCE_META[tiers[0]];
+  else {
+   result = {
+    label: `Mixed (${tiers.join(', ')})`,
+    detail: 'Combines multiple provenance tiers across included parts',
+   };
+  }
  }
- const seen = new Set(ids.map((id) => provenanceOf(sex, id)));
- const tiers = PROVENANCE_ORDER.filter((t) => seen.has(t));
- if (tiers.length === 0) return PROVENANCE_META.native;
- if (tiers.length === 1) return PROVENANCE_META[tiers[0]];
+ if (lang === 'en') return result;
  return {
-  label: `Mixed (${tiers.join(', ')})`,
-  detail: 'Combines multiple provenance tiers across included parts',
+  label: __(result.label, undefined, lang),
+  detail: __(result.detail, undefined, lang),
  };
 }
 

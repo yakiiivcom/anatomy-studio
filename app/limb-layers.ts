@@ -1,5 +1,6 @@
 import { getRegions } from './discovery.ts';
 import { nativeExclusions, type Atlas, type Part, type Sex } from './anatomy.ts';
+import { __, getLanguage } from './i18n/index.ts';
 
 export interface LimbLayer {
   id: 'superficial' | 'deep-muscles' | 'neurovascular' | 'joints' | 'skeleton';
@@ -75,12 +76,21 @@ export const LOWER_LIMB_LAYERS: readonly LimbLayer[] = [
   },
 ] as const;
 
-export function upperLimbLayers(sex?: Sex): readonly LimbLayer[] {
-  return sex === 'female' ? [] : UPPER_LIMB_LAYERS;
+function translateLimbLayers(layers: readonly LimbLayer[], lang: string): readonly LimbLayer[] {
+  if (lang === 'en') return layers;
+  return layers.map((l) => ({
+    ...l,
+    title: __(l.title, undefined, lang),
+    summary: __(l.summary, undefined, lang),
+  }));
 }
 
-export function lowerLimbLayers(sex?: Sex): readonly LimbLayer[] {
-  return sex === 'female' ? [] : LOWER_LIMB_LAYERS;
+export function upperLimbLayers(sex?: Sex, lang: string = getLanguage()): readonly LimbLayer[] {
+  return sex === 'female' ? [] : translateLimbLayers(UPPER_LIMB_LAYERS, lang);
+}
+
+export function lowerLimbLayers(sex?: Sex, lang: string = getLanguage()): readonly LimbLayer[] {
+  return sex === 'female' ? [] : translateLimbLayers(LOWER_LIMB_LAYERS, lang);
 }
 
 const UPPER_LIMB_NERVE_IDS = new Set([

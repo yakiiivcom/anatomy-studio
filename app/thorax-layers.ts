@@ -1,5 +1,6 @@
 import { getRegions } from './discovery.ts';
 import type { Atlas, Part, Sex } from './anatomy';
+import { __, getLanguage } from './i18n/index.ts';
 
 export interface ThoraxLayer {
   id: 'wall' | 'ribcage' | 'pleura' | 'visceral' | 'lungs' | 'pericardium' | 'heart' | 'posterior';
@@ -68,8 +69,14 @@ const femaleLayers = THORAX_LAYERS.filter((l) =>
     } as Record<string, string>
   )[l.id],
 }));
-export function thoraxLayers(sex?: Sex) {
-  return sex === 'female' ? femaleLayers : THORAX_LAYERS;
+export function thoraxLayers(sex?: Sex, lang: string = getLanguage()): readonly ThoraxLayer[] {
+  const base = sex === 'female' ? femaleLayers : THORAX_LAYERS;
+  if (lang === 'en') return base;
+  return base.map((l) => ({
+    ...l,
+    title: __(l.title, undefined, lang),
+    summary: __(l.summary, undefined, lang),
+  }));
 }
 
 const EXCLUDED_IDS = new Set(['FJ2041', 'FJ2044']);

@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { SystemId, View } from './anatomy';
+import { useI18n } from './i18n/index';
 
 export function IconButton({
   title,
@@ -97,9 +98,10 @@ export function Modal({
     </dialog>
   );
 }
-export function Close({ onClick, label = 'Close' }: { onClick: () => void; label?: string }) {
+export function Close({ onClick, label }: { onClick: () => void; label?: string }) {
+  const __ = useI18n();
   return (
-    <IconButton title={label} onClick={onClick} className="close">
+    <IconButton title={label ?? __('Close')} onClick={onClick} className="close">
       <X />
     </IconButton>
   );
@@ -173,15 +175,16 @@ export function ViewCube({
   onView: (v: View, angle?: number) => void;
   disabled: boolean;
 }) {
+  const __ = useI18n();
   return (
-    <div className="cube-space" dir="ltr" aria-label={'Anatomical orientation'}>
+    <div className="cube-space" dir="ltr" aria-label={__('Anatomical orientation')}>
       <div className="view-cube" ref={inner}>
         {(
           [
-            ['A', 'front', 0, 'Anterior'],
-            ['L', 'side', 90, 'Patient left'],
-            ['P', 'back', 180, 'Posterior'],
-            ['R', 'side', -90, 'Patient right'],
+            ['A', 'front', 0, __('Anterior')],
+            ['L', 'side', 90, __('Patient left')],
+            ['P', 'back', 180, __('Posterior')],
+            ['R', 'side', -90, __('Patient right')],
           ] as const
         ).map(([letter, v, a, name]) => (
           <button
@@ -197,8 +200,8 @@ export function ViewCube({
         ))}
         <button
           style={{ transform: 'rotateX(90deg) translateZ(var(--half))' }}
-          title={'Superior'}
-          aria-label={'Superior'}
+          title={__('Superior')}
+          aria-label={__('Superior')}
           disabled={disabled}
           onClick={() => onView('superior')}
         >
@@ -206,8 +209,8 @@ export function ViewCube({
         </button>
         <button
           style={{ transform: 'rotateX(-90deg) translateZ(var(--half))' }}
-          title={'Inferior'}
-          aria-label={'Inferior'}
+          title={__('Inferior')}
+          aria-label={__('Inferior')}
           disabled={disabled}
           onClick={() => onView('inferior')}
         >

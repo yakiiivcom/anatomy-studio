@@ -1,5 +1,6 @@
 import { getRegions } from './discovery.ts';
 import { nativeExclusions, type Atlas, type Part, type Sex } from './anatomy.ts';
+import { __, getLanguage } from './i18n/index.ts';
 
 export interface NeckLayer {
   id: 'superficial' | 'strap-thyroid' | 'carotid-nerves' | 'larynx-pharynx' | 'prevertebral-spine';
@@ -109,16 +110,28 @@ export const PELVIS_LAYERS: readonly PelvisLayer[] = [
   },
 ] as const;
 
-export function neckLayers(sex?: Sex): readonly NeckLayer[] {
-  return sex === 'female' ? [] : NECK_LAYERS;
+function translateRegionLayers<T extends { title: string; summary: string }>(
+  layers: readonly T[],
+  lang: string,
+): readonly T[] {
+  if (lang === 'en') return layers;
+  return layers.map((l) => ({
+    ...l,
+    title: __(l.title, undefined, lang),
+    summary: __(l.summary, undefined, lang),
+  }));
 }
 
-export function backLayers(sex?: Sex): readonly BackLayer[] {
-  return sex === 'female' ? [] : BACK_LAYERS;
+export function neckLayers(sex?: Sex, lang: string = getLanguage()): readonly NeckLayer[] {
+  return sex === 'female' ? [] : translateRegionLayers(NECK_LAYERS, lang);
 }
 
-export function pelvisLayers(sex?: Sex): readonly PelvisLayer[] {
-  return sex === 'female' ? [] : PELVIS_LAYERS;
+export function backLayers(sex?: Sex, lang: string = getLanguage()): readonly BackLayer[] {
+  return sex === 'female' ? [] : translateRegionLayers(BACK_LAYERS, lang);
+}
+
+export function pelvisLayers(sex?: Sex, lang: string = getLanguage()): readonly PelvisLayer[] {
+  return sex === 'female' ? [] : translateRegionLayers(PELVIS_LAYERS, lang);
 }
 
 // ---------------------------------------------------------------------------

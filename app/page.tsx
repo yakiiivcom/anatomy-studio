@@ -125,6 +125,7 @@ import { bodyIncomplete, wholeBody } from './whole-body';
 import { canPairCT, initialCut } from './ct-reference';
 import { freshHints, plainVisit, type HintProgress } from './first-hints';
 import type { TurnListener } from './FirstHints';
+import { getAvailableLanguages, localeFor, setLanguage, useI18n, useLanguage } from './i18n/index';
 
 const FirstHints = lazy(() => import('./FirstHints').then((m) => ({ default: m.FirstHints })));
 const EarStudy = lazy(() => import('./EarStudy'));
@@ -160,12 +161,13 @@ const hintsSeen = readLocal('hintsSeen', false);
 const firstVisit = arrivedPlain && !hintsSeen && ['body', 'lessons', 'pins'].every((key) => readLocal(key, null) === null);
 
 function GuideRows({ rows, touch, exploring }: { rows: GuideRow[]; touch: boolean; exploring: boolean }) {
+  const __ = useI18n();
   return (
     <div className="control-rows">
       {rows.filter((row) => exploring || !row.explore).map((row) => (
         <div key={row.does} className="control-row">
-          <span>{row.does}</span>
-          <span>{touch && row.touch ? row.touch : row.how}</span>
+          <span>{__(row.does)}</span>
+          <span>{touch && row.touch ? __(row.touch) : __(row.how)}</span>
         </div>
       ))}
     </div>
@@ -173,6 +175,8 @@ function GuideRows({ rows, touch, exploring }: { rows: GuideRow[]; touch: boolea
 }
 
 export default function Home() {
+  const lang = useLanguage();
+  const __ = useI18n();
   const [maleOnly, setMaleOnly] = useState(startMaleOnly);
   const [courseSelection, setCourseSelection] = useState<string | undefined>(
     urlParams.get('lab') ?? urlParams.get('block') ?? undefined,
@@ -240,7 +244,7 @@ export default function Home() {
   const deferExplorer =
     compareMode || bootingPractical || (startEar && overlay === 'ear') || (!run && overlay === 'library' && urlParams.has('course'));
   const [reload, setReload] = useState(0);
-  const source = bones ? boneSource : edition(body);
+  const source = bones ? boneSource : edition(body, lang);
   const manifest = pack ? './models/study-' + body + '.json' : source.manifest;
   const { atlas: baseAtlas, error, setError, progress } = useModel(
     cache, assetKey, deferExplorer ? null : manifest, reload, studyBlock,
@@ -359,11 +363,11 @@ export default function Home() {
     if (first > 0) setGridStart(Math.floor((first - 1) / 60));
     if (rangeRef.current)
       rangeRef.current.textContent = total
-        ? first.toLocaleString('en-US') +
-          '–' +
-          last.toLocaleString('en-US') +
-          ' of ' +
-          total.toLocaleString('en-US')
+        ? __('{first}–{last} of {total}', {
+            first: first.toLocaleString(localeFor(lang)),
+            last: last.toLocaleString(localeFor(lang)),
+            total: total.toLocaleString(localeFor(lang)),
+          })
         : '';
   };
   const [fullscreen, setFullscreen] = useState(false);
@@ -450,8 +454,8 @@ export default function Home() {
   const native = presetId === 'native' && !bones && !run;
   const catalog = useMemo(() => atlas && native ? nativeCatalog(atlas) : atlas, [atlas, native]);
   const regions = useMemo(
-    () => catalog ? (bones ? boneRegions(catalog) : getRegions(catalog)).filter(r => r.elements.length) : [],
-    [catalog, bones],
+    () => catalog ? (bones ? boneRegions(catalog) : getRegions(catalog, lang)).filter(r => r.elements.length) : [],
+    [catalog, bones, lang],
   );
   const linkKey = useMemo(() => catalog && chosen && !run
     ? selectionKey(catalog, chosen) : null, [catalog, chosen, run]);
@@ -545,10 +549,10 @@ export default function Home() {
   useEffect(() => { labels.clear(); }, [assetKey, compareMode, !!run]);
   const valid = useMemo(() => !unit || !atlas || verifiedScene(unit, atlas), [unit, atlas]);
   const issue =
-    error || (!valid ? 'This practical does not match the loaded reference. Please return to Explore.' : '');
+    error || (!valid ? __('This practical does not match the loaded reference. Please return to Explore.') : '');
   // Model progress already occupies the loading position during cold starts.
   const opening = (name: string) => ready || deferExplorer
-    ? <div className="loading" role="status">Opening {name}…</div>
+    ? <div className="loading" role="status">{__('Opening {name}…', { name })}</div>
     : null;
   const pinEntries = useMemo(() => catalog ? pins[sex].map(saved => ({
     saved, current: resolvePin(catalog, saved),
@@ -588,13 +592,13 @@ export default function Home() {
           setScene(lessonScene(next, 0, { recallMode: recall, randomizeAngle: true }));
         } else {
           setLink(null);
-          setNotice('This lab is unavailable. Open Course to choose another.');
+          setNotice(__('This lab is unavailable. Open Course to choose another.'));
         }
         setBootingPractical(false);
       })
       .catch(() => {
         if (!cancelled) {
-          setNotice('The lab could not load. Reload the page to retry.');
+          setNotice(__('The lab could not load. Reload the page to retry.'));
           setBootingPractical(false);
         }
       });
@@ -807,7 +811,7 @@ export default function Home() {
     if (!target.elements.length || !target.elements.every(id => parts.has(id))) return;
     setScene(s => moveAndSelect(s, target, delta));
     if (run) {
-      setInspect(displayName(target.name));
+      setInspect(displayName(target.name, lang));
       setInspectIds(target.elements);
     } else {
       // A drag selects the part without opening its details over the layout bar.
@@ -930,7 +934,7 @@ export default function Home() {
           setDrill(pickLandmark(drill, id));
           return;
         }
-        setInspect(displayName(p.name, 'en'));
+        setInspect(displayName(p.name, lang));
         setInspectIds([id]);
         setScene((s) => ({ ...s, selected: [id], rotate: false }));
       }
@@ -1116,7 +1120,7 @@ export default function Home() {
     requestedLayout.current = null;
     const match = lookupSelection(catalog, id);
     if (!match) {
-      setNotice('This structure is unavailable in the selected reference.');
+      setNotice(__('This structure is unavailable in the selected reference.'));
       return;
     }
     if (inThorax && sex === 'male' && thoraxTopicFor(match)) {
@@ -1131,7 +1135,7 @@ export default function Home() {
     pendingSpotter.current = null;
     const resolved = resolveSpotter(catalog, raw);
     if (!resolved.length) {
-      setNotice('This spotter includes unavailable structures. Check the shared link and model.');
+      setNotice(__('This spotter includes unavailable structures. Check the shared link and model.'));
       const url = new URL(location.href);
       url.searchParams.delete('spotter');
       url.searchParams.delete('quiz');
@@ -1194,7 +1198,7 @@ export default function Home() {
     const allowed = new Set(catalog.parts.map(p => p.id));
     const available = nextElements.filter(id => allowed.has(id));
     if (!available.length) {
-      setNotice('This layer needs the composite model. Choose Standard view in More layer options to see it.');
+      setNotice(__('This layer needs the composite model. Choose Standard view in More layer options to see it.'));
       return;
     }
     setRegionDepth({ region: target, depth: clamped });
@@ -1402,8 +1406,8 @@ export default function Home() {
     if (tap && !q.correctIds?.length) return;
     const ok = tap ? q.correctIds!.includes(value) : value >= 0 && q.correctIndex === value;
     const label = tap
-      ? displayName(parts.get(value)?.name ?? 'Structure', 'en')
-      : (q.options?.[value] ?? 'Revealed');
+      ? displayName(parts.get(value)?.name ?? 'Structure', lang)
+      : (q.options?.[value] ?? __('Revealed'));
     setRun({ ...run, attempts: [...run.attempts, { ok, label, option: tap ? undefined : value }] });
     setScene((s) => ({ ...s, selected: q.correctIds ?? [], monochrome: false, rotate: false }));
   };
@@ -1424,7 +1428,7 @@ export default function Home() {
       if (lesson) {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1800);
-      } else setNotice('Structure link copied');
+      } else setNotice(__('Structure link copied'));
     } catch {
       setManualLink(link);
       setOverlay('copy');
@@ -1729,17 +1733,17 @@ export default function Home() {
     writeLocal('controlsHint', true);
     setHints({ ...freshHints });
     closeOverlay();
-    if (scene.clip) setNotice('Close the cross section to see the hints.');
-    else if (scene.dissection || grid) setNotice('Choose Whole body to see the hints.');
-    else if (room && detail) setNotice('Close the details to see the hints.');
-    else if (scene.pan) setNotice('Choose Done to see the hints.');
+    if (scene.clip) setNotice(__('Close the cross section to see the hints.'));
+    else if (scene.dissection || grid) setNotice(__('Choose Whole body to see the hints.'));
+    else if (room && detail) setNotice(__('Close the details to see the hints.'));
+    else if (scene.pan) setNotice(__('Choose Done to see the hints.'));
   }
 
   const panNote = scene.pan && !grid ? (
     <div className="pan-note float" role="status">
       <Hand aria-hidden="true" />
-      <span>Drag to move the view</span>
-      <button type="button" onClick={() => setScene((s) => ({ ...s, pan: false }))}>Done</button>
+      <span>{__('Drag to move the view')}</span>
+      <button type="button" onClick={() => setScene((s) => ({ ...s, pan: false }))}>{__('Done')}</button>
     </div>
   ) : null;
 
@@ -1782,12 +1786,12 @@ export default function Home() {
             else if (run) leaveStudy();
             else if (!room) reset();
           }}
-          title={compareMode || run ? 'Return to Explore' : room ? undefined : 'Reset view and layers (R)'}
+          title={compareMode || run ? __('Return to Explore') : room ? undefined : __('Reset view and layers (R)')}
         >
           <BrandMark size={22} />
           <h1>Anatomy Studio</h1>
         </button>
-        <nav className="mode-tabs" aria-label={'Explorer panels'}>
+        <nav className="mode-tabs" aria-label={__('Explorer panels')}>
           <button
             ref={exploreTab}
             aria-pressed={!run && !compareMode && overlay !== 'library'}
@@ -1798,7 +1802,7 @@ export default function Home() {
             }}
           >
             <Compass />
-            Explore
+            {__('Explore')}
           </button>
           <button
             aria-pressed={(!!run || overlay === 'library') && !compareMode}
@@ -1808,11 +1812,11 @@ export default function Home() {
             }}
           >
             <GraduationCap />
-            Course
+            {__('Course')}
           </button>
           <button aria-pressed={compareMode} onClick={enterCompare}>
             <Columns2 />
-            Compare
+            {__('Compare')}
           </button>
         </nav>
         <div className="top-actions">
@@ -1822,61 +1826,85 @@ export default function Home() {
               <button
                 className="open-search link-copy"
                 onClick={() => copyLink(location.href, true)}
-                title="Copy lesson link"
-                aria-label="Copy lesson link"
+                title={__('Copy lesson link')}
+                aria-label={__('Copy lesson link')}
               >
                 {copied ? <Check /> : <Copy />}
-                <span>{copied ? 'Copied' : 'Copy link'}</span>
+                <span>{copied ? __('Copied') : __('Copy link')}</span>
               </button>
             ) : (
               <button
                 className="open-search"
                 onClick={() => setOverlay('search')}
-                title="Search anatomy (/)"
-                aria-label="Search anatomy"
+                title={__('Search anatomy (/)')}
+                aria-label={__('Search anatomy')}
                 disabled={!atlas}
               >
                 <Search />
-                <span>Search anatomy</span>
+                <span>{__('Search anatomy')}</span>
                 <kbd>/</kbd>
               </button>
             ))}
-          <ToolMenu className="viewer-menu" label="More options" trigger={<Ellipsis aria-hidden="true" />}>
+          <ToolMenu
+            className="lang-menu"
+            label={__('Language')}
+            trigger={
+              <>
+                <span>{lang}</span>
+                <ChevronDown aria-hidden="true" />
+              </>
+            }
+          >
+            {getAvailableLanguages().map((item) => (
+              <button
+                key={item.code}
+                type="button"
+                title={item.nativeName}
+                aria-label={item.nativeName}
+                aria-pressed={lang === item.code}
+                onClick={() => setLanguage(item.code)}
+              >
+                <span>{item.code}</span>
+                {lang === item.code && <Check aria-hidden="true" />}
+              </button>
+            ))}
+          </ToolMenu>
+          <ToolMenu className="viewer-menu" label={__('More options')} trigger={<Ellipsis aria-hidden="true" />}>
             {!compareMode && (
               <>
                 <button onClick={() => command('fit')}>
-                  <ScanLine /> Fit to view <kbd>0</kbd>
+                  <ScanLine /> {__('Fit to view')} <kbd>0</kbd>
                 </button>
                 <button aria-pressed={!!scene.pan} onClick={panning}>
-                  <Hand /> Move the view {scene.pan ? <Check /> : <kbd>P</kbd>}
+                  <Hand /> {__('Move the view')} {scene.pan ? <Check /> : <kbd>P</kbd>}
                 </button>
                 <hr />
               </>
             )}
             <button onClick={() => setDark(!dark)}>
-              {dark ? <Sun /> : <Moon />} {dark ? 'Light mode' : 'Dark mode'}
+              {dark ? <Sun /> : <Moon />} {dark ? __('Light mode') : __('Dark mode')}
             </button>
             {!compareMode && !grid && (
               <button onClick={spinning}>
-                {scene.rotate ? <Pause /> : <RotateCw />} {scene.rotate ? 'Pause rotation' : 'Auto rotate'}
+                {scene.rotate ? <Pause /> : <RotateCw />} {scene.rotate ? __('Pause rotation') : __('Auto rotate')}
               </button>
             )}
             {!compareMode && !run && (
               <button aria-pressed={hintOn} onClick={() => hintOn ? toggleHint(false) : startHints()}>
-                <Info /> On-screen hints {hintOn ? <Check /> : null}
+                <Info /> {__('On-screen hints')} {hintOn ? <Check /> : null}
               </button>
             )}
             {document.fullscreenEnabled && (
               <button onClick={full}>
-                {fullscreen ? <Minimize /> : <Maximize />} {fullscreen ? 'Exit full screen' : 'Full screen'}
+                {fullscreen ? <Minimize /> : <Maximize />} {fullscreen ? __('Exit full screen') : __('Full screen')}
               </button>
             )}
             {compareMode && (
-              <button onClick={() => openInfo('sources')}><BookOpen /> About</button>
+              <button onClick={() => openInfo('sources')}><BookOpen /> {__('About')}</button>
             )}
             <hr />
             <a href="./contribute/" target="_blank" rel="noopener noreferrer">
-              <UsersRound /> Contribute <ExternalLink className="menu-ext" aria-hidden="true" />
+              <UsersRound /> {__('Contribute')} <ExternalLink className="menu-ext" aria-hidden="true" />
             </a>
             <a href="https://github.com/anaba5is/anatomy-studio" target="_blank" rel="noopener noreferrer">
               <Code2 /> GitHub <ExternalLink className="menu-ext" aria-hidden="true" />
@@ -1885,7 +1913,7 @@ export default function Home() {
         </div>
       </header>
       {compareMode ? (
-        <Suspense fallback={<div className="loading" role="status">Preparing comparison…</div>}>
+        <Suspense fallback={<div className="loading" role="status">{__('Preparing comparison…')}</div>}>
           <Compare initialPreset={comparePreset} onPresetChange={handleComparePreset} cache={cache} />
         </Suspense>
       ) : (
@@ -1968,42 +1996,42 @@ export default function Home() {
             ref={openLayersButton}
             className="open-layers"
             onClick={openLayers}
-            title={inventory ? 'Open parts (L)' : 'Open layers (L)'}
-            aria-label={inventory ? 'Open Parts' : 'Layers and model selection'}
+            title={inventory ? __('Open parts (L)') : __('Open layers (L)')}
+            aria-label={inventory ? __('Open Parts') : __('Layers and model selection')}
           >
             {inventory ? <Grid2x2 /> : <Layers3 />}
-            <span>{inventory ? 'Parts' : 'Layers'}</span>
+            <span>{inventory ? __('Parts') : __('Layers')}</span>
           </button>
         </div>
       )}
       {guide && !grid && (
-        <button className="region-label float guide-label" title="Close guide" onClick={reset}>
-          {guide.description === 'Registered source comparison' ? 'Source' : 'Diagram'} · {guide.title} <X />
+        <button className="region-label float guide-label" title={__('Close guide')} onClick={reset}>
+          {guide.description === 'Registered source comparison' ? __('Source') : __('Diagram')} · {__(guide.title)} <X />
         </button>
       )}
       {!guide && !run && !grid && region && !detail && (
-        <button className="region-label float" onClick={() => goRegion()} title="Return to whole body">
+        <button className="region-label float" onClick={() => goRegion()} title={__('Return to whole body')}>
           {region.title}
           <X />
         </button>
       )}
       {soloSystem && !run && !grid && !showLayers && !detail && (
-        <button className="region-label float solo-label" title="Return to the whole body" onClick={showAll}>
-          {systemName(soloSystem)} only <strong>Show all</strong>
+        <button className="region-label float solo-label" title={__('Return to the whole body')} onClick={showAll}>
+          {__('{name} only', { name: systemName(soloSystem, lang) })} <strong>{__('Show all')}</strong>
         </button>
       )}
       {(run || detail || scene.clip) && panNote}
       {grid && (
         <div className="inventory-status">
           <span ref={rangeRef} />
-          <span>Individual sizes vary · Not to scale</span>
+          <span>{__('Individual sizes vary · Not to scale')}</span>
         </div>
       )}
       <div className="view-float" hidden={grid}>
         <ViewCube inner={cube} onView={setView} disabled={grid} />
         <label className="view-select">
           <Picker
-            label="View orientation"
+            label={__('View orientation')}
             value=""
             disabled={grid}
             onChange={(v) => {
@@ -2011,62 +2039,62 @@ export default function Home() {
               else setView(v as View);
             }}
             options={[
-              { value: '', label: 'Views', disabled: true },
-              { value: 'front', label: 'Anterior' },
-              { value: 'back', label: 'Posterior' },
-              { value: 'side', label: 'Left lateral' },
-              { value: 'right', label: 'Right lateral' },
-              { value: 'superior', label: 'Superior' },
-              { value: 'inferior', label: 'Inferior' },
-              { value: 'three-quarter', label: 'Three-quarter' },
+              { value: '', label: __('Views'), disabled: true },
+              { value: 'front', label: __('Anterior') },
+              { value: 'back', label: __('Posterior') },
+              { value: 'side', label: __('Left lateral') },
+              { value: 'right', label: __('Right lateral') },
+              { value: 'superior', label: __('Superior') },
+              { value: 'inferior', label: __('Inferior') },
+              { value: 'three-quarter', label: __('Three-quarter') },
             ]}
           />
           <ChevronDown aria-hidden="true" />
         </label>
       </div>
-      <nav className="tools float" aria-label={'Viewer controls'}>
-        <IconButton className="zoom-step" tooltip title="Zoom in (+)" onClick={() => command('in')}>
+      <nav className="tools float" aria-label={__('Viewer controls')}>
+        <IconButton className="zoom-step" tooltip title={__('Zoom in (+)')} onClick={() => command('in')}>
           <Plus />
         </IconButton>
-        <IconButton className="zoom-step" tooltip title="Zoom out (-)" onClick={() => command('out')}>
+        <IconButton className="zoom-step" tooltip title={__('Zoom out (-)')} onClick={() => command('out')}>
           <Minus />
         </IconButton>
-        <span className="zoom-step zoom-label" aria-hidden="true">Zoom</span>
+        <span className="zoom-step zoom-label" aria-hidden="true">{__('Zoom')}</span>
         <i className="zoom-step" />
         {!run && !grid && (
           <IconButton
             tooltip
-            title={scene.clip ? 'Close the cross section (S)' : 'Cut through the body (S)'}
-            label="Cross section"
+            title={scene.clip ? __('Close the cross section (S)') : __('Cut through the body (S)')}
+            label={__('Cross section')}
             onClick={toggleSlice}
             active={!!scene.clip}
           >
             <Scissors />
-            <span>Section</span>
+            <span>{__('Section')}</span>
           </IconButton>
         )}
         <IconButton
           tooltip
-          title={run ? 'Reset the camera (R)' : 'Bring everything back (R)'}
-          label={run ? 'Reset camera' : 'Reset view and layers'}
+          title={run ? __('Reset the camera (R)') : __('Bring everything back (R)')}
+          label={run ? __('Reset camera') : __('Reset view and layers')}
           onClick={reset}
         >
           <RotateCcw />
-          <span>Reset</span>
+          <span>{__('Reset')}</span>
         </IconButton>
         <IconButton
           tooltip
-          title="Controls & guide (?)"
-          label="Controls and guide"
+          title={__('Controls & guide (?)')}
+          label={__('Controls and guide')}
           onClick={() => openInfo('controls')}
           active={overlay === 'info'}
         >
           <CircleHelp />
-          <span>Guide</span>
+          <span>{__('Guide')}</span>
         </IconButton>
       </nav>
       {!run && chosen && catalog && (
-        <Suspense fallback={opening('structure')}>
+        <Suspense fallback={opening(__('structure'))}>
           <Details
             atlas={catalog}
             openQuiz={(lesson) => transition(beginRecall(lesson, records[lesson.id] ?? {}), false)}
@@ -2079,9 +2107,9 @@ export default function Home() {
             copyAnki={async (tsv) => {
               try {
                 await navigator.clipboard.writeText(tsv);
-                setNotice('Anki card copied (TSV)');
+                setNotice(__('Anki card copied (TSV)'));
               } catch {
-                setNotice('Copy failed. The browser blocked the clipboard.');
+                setNotice(__('Copy failed. The browser blocked the clipboard.'));
               }
             }}
             shareUrl={linkKey ? (() => {
@@ -2153,7 +2181,7 @@ export default function Home() {
         </Suspense>
       )}
       {run && (
-        <Suspense fallback={opening('lab')}>
+        <Suspense fallback={opening(__('lab'))}>
           <Study
             key={run.lesson.id}
             run={run}
@@ -2217,16 +2245,17 @@ export default function Home() {
       )}
       {putBack && lastPart && (
         <div className="dissection-notice float">
-          <button title="Inspect moved structure" onClick={() => selectPart(lastPart, latestEntry?.scope)}>
+          <button title={__('Inspect moved structure')} onClick={() => selectPart(lastPart, latestEntry?.scope)}>
             {displayName(
               atlas && lastMovedIds.length > 1
                 ? resolveGroup(atlas, lastPart, latestEntry?.scope ?? 'organ', new Set(lastMovedIds)).concept.name
                 : parts.get(lastPart)!.name,
+              lang,
             )}
           </button>
           <button onClick={() => restoreSelection(lastMovedIds)}>
             <Undo2 />
-            Put back
+            {__('Put back')}
           </button>
         </div>
       )}
@@ -2254,20 +2283,20 @@ export default function Home() {
           <div className="explore-hint wip-notice float" role="note">
             <span className="wip-dot" aria-hidden="true" />
             <span>
-              <strong>Work in progress.</strong> Models and alignments are still being updated.
+              <strong>{__('Work in progress.')}</strong> {__('Models and alignments are still being updated.')}
             </span>
             <button
               type="button"
               className="wip-about"
               onClick={() => openInfo('sources')}
             >
-              About
+              {__('About')}
             </button>
             <button
               type="button"
               className="hint-close"
-              aria-label="Dismiss preview notice"
-              title="Dismiss"
+              aria-label={__('Dismiss preview notice')}
+              title={__('Dismiss')}
               onClick={dismissWip}
             >
               <X />
@@ -2302,17 +2331,17 @@ export default function Home() {
             <span role="status">
               {scene.dissection
                 ? scene.moveParts
-                  ? 'Drag a part to move it · Drag the background to turn'
-                  : 'Drag to turn · Use the slider to spread'
-                : 'Drag to turn · Select a part'}
+                  ? __('Drag a part to move it · Drag the background to turn')
+                  : __('Drag to turn · Use the slider to spread')
+                : __('Drag to turn · Select a part')}
             </span>
-            <button type="button" className="hint-close" aria-label="Hide on-screen hint" title="Hide on-screen hint" onClick={() => toggleHint(false)}>
+            <button type="button" className="hint-close" aria-label={__('Hide on-screen hint')} title={__('Hide on-screen hint')} onClick={() => toggleHint(false)}>
               <X />
             </button>
           </div>
         )}
         {soloSystem === 'skeletal' && sex === 'female' && !detail && !scene.clip && (
-          <p className="scan-note">Part of the right elbow is missing from this scan.</p>
+          <p className="scan-note">{__('Part of the right elbow is missing from this scan.')}</p>
         )}
         {!run && !scene.isolate && (
           <SeparationDock
@@ -2332,20 +2361,20 @@ export default function Home() {
         {!run && !showLayers && hidden.length > 0 && (
           <button className="float restore-dock" onClick={() => setHidden([])}>
             <Undo2 />
-            Show all ({hidden.length} hidden)
+            {__('Show all ({count} hidden)', { count: hidden.length })}
           </button>
         )}
         {run?.phase === 'learn' && !drill && (
           <div className="lab-tools float">
-            <button aria-pressed={labMove} title="Move parts in this step (M)" onClick={toggleStudyMove}>
+            <button aria-pressed={labMove} title={__('Move parts in this step (M)')} onClick={toggleStudyMove}>
               <Move />
-              {labMove ? 'Finish moving' : 'Move parts'}
+              {labMove ? __('Finish moving') : __('Move parts')}
             </button>
             {labMove && (
               <>
-                <span>Drag a structure or orbit on empty space</span>
+                <span>{__('Drag a structure or orbit on empty space')}</span>
                 <IconButton
-                  title="Undo move"
+                  title={__('Undo move')}
                   disabled={!scene.moveHistory?.length}
                   onClick={() => {
                     setInspect('');
@@ -2355,12 +2384,12 @@ export default function Home() {
                 >
                   <Undo2 />
                 </IconButton>
-                <IconButton title="Redo move" disabled={!scene.redoHistory?.length} onClick={() => setScene(redoMove)}>
+                <IconButton title={__('Redo move')} disabled={!scene.redoHistory?.length} onClick={() => setScene(redoMove)}>
                   <Redo2 />
                 </IconButton>
-                <button title="Reset this step" onClick={reset}>
+                <button title={__('Reset this step')} onClick={reset}>
                   <RotateCcw />
-                  Restore
+                  {__('Restore')}
                 </button>
               </>
             )}
@@ -2375,12 +2404,12 @@ export default function Home() {
       )}
       {run && (
         <div className="model-caption" dir="ltr">
-          {body === 'female' ? 'HRA v1.10 · Female' : 'BodyParts3D · Male'}
+          {body === 'female' ? __('HRA v1.10 · Female') : __('BodyParts3D · Male')}
         </div>
       )}
       {!run && atlas && !visible.length && ready && (
         <button className="empty-stage float" onClick={() => (grid ? applyFilter(emptyFilter) : reset())}>
-          <EyeOff /> {grid ? 'No matches · Clear filters' : 'Show the whole body'}
+          <EyeOff /> {grid ? __('No matches · Clear filters') : __('Show the whole body')}
         </button>
       )}
       {!deferExplorer && !ready && !issue && <ModelProgress progress={progress} streaming={exploring} />}
@@ -2394,11 +2423,11 @@ export default function Home() {
               setReload(n => n + 1);
             }
           }}>
-            {run && !valid ? 'Explore' : 'Reload viewer'}
+            {run && !valid ? __('Explore') : __('Reload viewer')}
           </button>
           {!run && (
             <button className="outline" onClick={() => changeSex(body === 'male' ? 'female' : 'male')}>
-              Switch reference
+              {__('Switch reference')}
             </button>
           )}
         </div>
@@ -2406,7 +2435,7 @@ export default function Home() {
         </>
       )}
       {overlay === 'library' && (
-        <Suspense fallback={opening('course')}>
+        <Suspense fallback={opening(__('course'))}>
           <Library
             current={courseSelection}
             records={records}
@@ -2423,13 +2452,13 @@ export default function Home() {
         </Suspense>
       )}
       {overlay === 'copy' && (
-        <Modal kind="copy-dialog" label="Copy link" onClose={closeOverlay}>
+        <Modal kind="copy-dialog" label={__('Copy link')} onClose={closeOverlay}>
           <div className="dialog-heading">
-            <strong>Copy link</strong>
+            <strong>{__('Copy link')}</strong>
             <Close onClick={closeOverlay} />
           </div>
-          <p>Copy the selected address to share this view.</p>
-          <input data-autofocus aria-label="Share link" readOnly value={manualLink}
+          <p>{__('Copy the selected address to share this view.')}</p>
+          <input data-autofocus aria-label={__('Share link')} readOnly value={manualLink}
             onFocus={event => event.currentTarget.select()} onClick={event => event.currentTarget.select()} />
         </Modal>
       )}
@@ -2464,20 +2493,20 @@ export default function Home() {
           onClose={closeOverlay}
         />
       )}
-      {overlay === 'ear' && <Suspense fallback={opening('ear study')}>
+      {overlay === 'ear' && <Suspense fallback={opening(__('ear study'))}>
         <EarStudy start={earStart} onClose={closeOverlay} />
       </Suspense>}
       {overlay === 'info' && (
-        <Modal label={infoTab === 'controls' ? 'Controls' : 'About'} kind="info-modal" onClose={closeOverlay}>
+        <Modal label={infoTab === 'controls' ? __('Controls') : __('About')} kind="info-modal" onClose={closeOverlay}>
           <div className="info-head">
-            <div className="info-tabs" role="tablist" aria-label="Guide sections">
+            <div className="info-tabs" role="tablist" aria-label={__('Guide sections')}>
               <button
                 type="button"
                 role="tab"
                 aria-selected={infoTab === 'controls'}
                 onClick={() => setInfoTab('controls')}
               >
-                Controls
+                {__('Controls')}
               </button>
               <button
                 type="button"
@@ -2485,64 +2514,65 @@ export default function Home() {
                 aria-selected={infoTab === 'sources'}
                 onClick={() => setInfoTab('sources')}
               >
-                About
+                {__('About')}
               </button>
             </div>
-            <Close label={'Close'} onClick={closeOverlay} />
+            <Close label={__('Close')} onClick={closeOverlay} />
           </div>
           {infoTab === 'controls' ? (
             <div className="info-pane" role="tabpanel">
               {!run && !compareMode && (
                 <div className="info-hints">
-                  <span>Four short hints show the basics.</span>
-                  <button type="button" className="outline" onClick={startHints}>Show hints</button>
+                  <span>{__('Four short hints show the basics.')}</span>
+                  <button type="button" className="outline" onClick={startHints}>{__('Show hints')}</button>
                 </div>
               )}
               <GuideRows rows={basics} touch={isTouch} exploring={!run && !compareMode} />
               <details className="info-keys-disclosure">
-                <summary>More controls and shortcuts <ChevronDown aria-hidden="true" /></summary>
+                <summary>{__('More controls and shortcuts')} <ChevronDown aria-hidden="true" /></summary>
                 <GuideRows rows={more} touch={isTouch} exploring={!run && !compareMode} />
-                <div className="key-grid" role="group" aria-label="Keyboard shortcuts">
+                <div className="key-grid" role="group" aria-label={__('Keyboard shortcuts')}>
                   {shortcuts.map(([name, keys]) => (
                     <div key={name} className="key-item">
-                      <span>{name}</span>
+                      <span>{__(name)}</span>
                       <span className="key-caps">{keys.map((k) => <kbd key={k}>{k}</kbd>)}</span>
                     </div>
                   ))}
                 </div>
-                <p className="info-note">Striped teal marks a selected structure behind other layers.</p>
+                <p className="info-note">{__('Striped teal marks a selected structure behind other layers.')}</p>
               </details>
             </div>
           ) : (
             <div className="info-pane" role="tabpanel">
               {!bones && (
                 <>
-                  <h3>Coverage</h3>
+                  <h3>{__('Coverage')}</h3>
                   <p>
-                    Regions show selected structures. Return to Whole body and check the system eyes and hidden
-                    parts. Reproductive anatomy starts hidden on both models.
+                    {__(
+                      'Regions show selected structures. Return to Whole body and check the system eyes and hidden parts. Reproductive anatomy starts hidden on both models.',
+                    )}
                   </p>
                   <p>
-                    Both bodies include lungs and a stomach. Fitted organs come from additional donors. The male
-                    model adds HuBMAP lung surfaces. Both thyroid glands and the female stomach, esophagus and
-                    adrenal glands come from CT segmentations. The female diaphragm is inferred from female organ boundaries, and costal cartilages are reconstructed from rib and sternum landmarks.
-                    Placements are approximate. Neither model has a complete peripheral nerve network.
+                    {__(
+                      'Both bodies include lungs and a stomach. Fitted organs come from additional donors. The male model adds HuBMAP lung surfaces. Both thyroid glands and the female stomach, esophagus and adrenal glands come from CT segmentations. The female diaphragm is inferred from female organ boundaries, and costal cartilages are reconstructed from rib and sternum landmarks. Placements are approximate. Neither model has a complete peripheral nerve network.',
+                    )}
                   </p>
                   <p>
-                    Open separated <a href={`?body=${body}&region=lungs&layout=explode`}>lungs</a> or{' '}
-                    <a href={`?body=${body}&region=abdomen&layout=explode`}>abdomen</a>.
+                    {__('Open separated')}{' '}
+                    <a href={`?body=${body}&region=lungs&layout=explode`}>{__('lungs')}</a> {__('or')}{' '}
+                    <a href={`?body=${body}&region=abdomen&layout=explode`}>{__('abdomen')}</a>.
                   </p>
                 </>
               )}
               <h3>{source.dataset}</h3>
               <p>{source.summary}</p>
               <p>{source.limits}</p>
-              <p>Simplified for study. Not for diagnosis or surgical planning.</p>
+              <p>{__('Simplified for study. Not for diagnosis or surgical planning.')}</p>
               <p className="dataset-credit">{source.credit}</p>
               <footer className="info-links">
-                <a href={source.download} rel="noopener noreferrer" target="_blank">Dataset</a>
-                <a href="./ATTRIBUTION.md" rel="noopener noreferrer" target="_blank" title="Credits and licenses">Credits</a>
-                <a href="./contribute/" rel="noopener noreferrer" target="_blank">Contribute</a>
+                <a href={source.download} rel="noopener noreferrer" target="_blank">{__('Dataset')}</a>
+                <a href="./ATTRIBUTION.md" rel="noopener noreferrer" target="_blank" title={__('Credits and licenses')}>{__('Credits')}</a>
+                <a href="./contribute/" rel="noopener noreferrer" target="_blank">{__('Contribute')}</a>
                 <a href="https://github.com/anaba5is/anatomy-studio" rel="noopener noreferrer" target="_blank">GitHub</a>
                 <a href="https://github.com/slorksmo/Human-Atlas" rel="noopener noreferrer" target="_blank">Human Atlas</a>
               </footer>

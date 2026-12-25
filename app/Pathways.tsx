@@ -2,6 +2,7 @@ import { Picker } from './Picker';
 import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Atlas, Concept } from "./anatomy";
+import { useI18n, useLanguage } from "./i18n/index";
 import { pathwaysFor, routeIds } from "./pathways-data";
 import "./pathways.css";
 
@@ -13,6 +14,8 @@ type Props = {
 };
 
 export function Pathways({ atlas, concept, onShow, onRestore }: Props) {
+  useLanguage();
+  const __ = useI18n();
   const routes = useMemo(() => pathwaysFor(atlas, concept), [atlas, concept]);
   const [choice, setChoice] = useState(0);
   const [index, setIndex] = useState<number | null>(null);
@@ -42,31 +45,31 @@ export function Pathways({ atlas, concept, onShow, onRestore }: Props) {
       }}
     >
       <summary>
-        {compareOnly ? "Compare left and right" : "Explore connections"}
-        {routes.length > 1 && <span>{routes.length} views</span>}
+        {compareOnly ? __("Compare left and right") : __("Explore connections")}
+        {routes.length > 1 && <span>{__("{count} views", { count: routes.length })}</span>}
         <ChevronDown aria-hidden="true" />
       </summary>
       {routes.length > 1 && (
         <Picker
-          label="Anatomy view"
+          label={__("Anatomy view")}
           value={String(choice)}
           onChange={value => show(0, Number(value))}
-          options={routes.map((route, i) => ({ value: String(i), label: route.kind + " · " + route.name }))}
+          options={routes.map((route, i) => ({ value: String(i), label: __(route.kind) + " · " + __(route.name) }))}
         />
       )}
       {routes.length === 1 && !compareOnly && (
         <strong>
-          {route.kind} · {route.name}
+          {__(route.kind)} · {__(route.name)}
         </strong>
       )}
       <p className="pathways-note">
         {route.kind === "Attachments"
-          ? "Select a stage to highlight the whole attachment bone or muscle. Exact footprints are not mapped."
+          ? __("Select a stage to highlight the whole attachment bone or muscle. Exact footprints are not mapped.")
           : route.kind === "Compare"
-            ? "Select a side to highlight it in the pair. Mirrored anatomy may repeat the same shape."
+            ? __("Select a side to highlight it in the pair. Mirrored anatomy may repeat the same shape.")
             : route.kind === "Nerve"
-              ? "Select a stage to follow the nerve and its targets. Small connecting branches may be absent."
-              : "Select a stage to trace the direction of blood flow through these vessels."}
+              ? __("Select a stage to follow the nerve and its targets. Small connecting branches may be absent.")
+              : __("Select a stage to trace the direction of blood flow through these vessels.")}
       </p>
       <div className="pathways-steps">
         {route.stages.map((s, i) => (
@@ -77,17 +80,17 @@ export function Pathways({ atlas, concept, onShow, onRestore }: Props) {
             onClick={() => show(i)}
           >
             <span>{i + 1}</span>
-            {s.name}
+            {__(s.name)}
           </button>
         ))}
       </div>
       <div aria-live="polite">
-        {stage && !revealed && <p>{stage.text}</p>}
+        {stage && !revealed && <p>{__(stage.text)}</p>}
         {route.lesion && (
           <div className="pathways-lesion">
-            <strong>Localize the lesion</strong>
-            <p>{route.lesion.question}</p>
-            {revealed && <p>{route.lesion.result}</p>}
+            <strong>{__("Localize the lesion")}</strong>
+            <p>{__(route.lesion.question)}</p>
+            {revealed && <p>{__(route.lesion.result)}</p>}
             <button
               type="button"
               aria-expanded={revealed}
@@ -101,14 +104,14 @@ export function Pathways({ atlas, concept, onShow, onRestore }: Props) {
                 onShow(routeIds(route), route.lesion!.ids);
               }}
             >
-              {revealed ? "Return to route" : "Reveal muscle targets"}
+              {revealed ? __("Return to route") : __("Reveal muscle targets")}
             </button>
           </div>
         )}
       </div>
       {index !== null && (
         <button className="pathways-return" type="button" onClick={restore}>
-          Show all
+          {__("Show all")}
         </button>
       )}
       {route.source && (

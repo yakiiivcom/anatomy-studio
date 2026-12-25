@@ -11,6 +11,7 @@ import AnatomyScene from './scene';
 import type { ComparePresetId } from './explorer-state';
 import type { ComparisonPose } from './scene-math';
 import { comparisonFraming } from './explorer-state';
+import { useI18n } from './i18n/index';
 
 interface ComparePreset {
   id: ComparePresetId;
@@ -96,6 +97,7 @@ interface CompareProps {
 }
 
 export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache }: CompareProps) {
+  const __ = useI18n();
   const { pane, frame } = usePaneFraming();
   const [presetId, setPresetId] = useState<ComparePresetId>(initialPreset);
   const [view, setView] = useState<View | 'right'>('front');
@@ -218,33 +220,33 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
   const femaleCard = femaleSelectedPart ? medicalCard(femaleSelectedPart.name) : undefined;
 
   return (
-    <section className="compare-view" aria-label="Male vs. Female Anatomical Comparison">
+    <section className="compare-view" aria-label={__('Male vs. Female Anatomical Comparison')}>
       <div className="compare-bar">
         <div className="compare-bar-row">
-          <div className="compare-presets" role="group" aria-label="Comparison presets">
+          <div className="compare-presets" role="group" aria-label={__('Comparison presets')}>
             {PRESETS.map((p) => (
               <button
                 key={p.id}
                 aria-pressed={p.id === presetId}
                 onClick={() => selectPreset(p.id)}
               >
-                {p.label}
+                {__(p.label)}
               </button>
             ))}
           </div>
-          <div className="compare-controls" role="group" aria-label="Synchronized views">
+          <div className="compare-controls" role="group" aria-label={__('Synchronized views')}>
             <label className="compare-view-select">
               <Picker
-                label="Synchronized camera projection"
+                label={__('Synchronized camera projection')}
                 value={view}
                 onChange={(next) => applyView(next as View | 'right')}
-                options={VIEWS.map(({ id, label }) => ({ value: id, label }))}
+                options={VIEWS.map(({ id, label }) => ({ value: id, label: __(label) }))}
               />
               <ChevronDown aria-hidden="true" />
             </label>
-            <button onClick={resetAll} title="Reset both views">
+            <button onClick={resetAll} title={__('Reset both views')}>
               <RotateCcw />
-              <span>Reset</span>
+              <span>{__('Reset')}</span>
             </button>
             <i className="compare-sep" aria-hidden="true" />
             <button
@@ -254,25 +256,25 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
                 if (!syncOrbit) setResetTick(n => n + 1);
                 setSyncOrbit(s => !s);
               }}
-              title={syncOrbit ? 'Orbit, pan and zoom together' : 'Align both views and synchronize movement'}
+              title={syncOrbit ? __('Orbit, pan and zoom together') : __('Align both views and synchronize movement')}
             >
               {syncOrbit ? <Link2 /> : <Unlink2 />}
-              <span>Sync</span>
+              <span>{__('Sync')}</span>
             </button>
           </div>
         </div>
-        <p className="compare-note">{preset.note}</p>
+        <p className="compare-note">{__(preset.note)}</p>
         <details className="compare-note-disclosure">
-          <summary><ChevronDown aria-hidden="true" /> About these references</summary>
-          <p>{preset.note}</p>
+          <summary><ChevronDown aria-hidden="true" /> {__('About these references')}</summary>
+          <p>{__(preset.note)}</p>
         </details>
       </div>
 
       <div className="compare-stage">
-        <div className="compare-pane" ref={pane} aria-label="Male reference">
+        <div className="compare-pane" ref={pane} aria-label={__('Male reference')}>
           <div className="compare-badge">
             <Mars />
-            <span>Male · BodyParts3D 4.0</span>
+            <span>{__('Male · BodyParts3D 4.0')}</span>
           </div>
           {maleAtlas && (
             <AnatomyScene
@@ -299,12 +301,12 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
                       setMaleReload((n) => n + 1);
                     }}
                   >
-                    Reload male
+                    {__('Reload male')}
                   </button>
                 </>
               ) : (
                 <>
-                  <span>Loading male reference</span>
+                  <span>{__('Loading male reference')}</span>
                   <ModelProgress progress={male.progress} comparison />
                 </>
               )}
@@ -314,7 +316,7 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
             <div className="compare-chip" role="status">
               <div className="compare-chip-body">
                 <div className="compare-chip-head">
-                  <strong>{displayName(maleSelectedPart.name, 'en')}</strong>
+                  <strong>{displayName(maleSelectedPart.name)}</strong>
                   <span>{familiar(maleSelectedPart.name).label ?? systemName(maleSelectedPart.system)}</span>
                 </div>
                 {maleCard?.summary && <p>{maleCard.summary}</p>}
@@ -322,7 +324,7 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
               <button
                 className="compare-chip-close"
                 onClick={() => setMaleSelectedId(null)}
-                aria-label="Clear male selection"
+                aria-label={__('Clear male selection')}
               >
                 <X />
               </button>
@@ -330,11 +332,11 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
           )}
         </div>
 
-        <div className="compare-pane" aria-label="Female reference">
+        <div className="compare-pane" aria-label={__('Female reference')}>
           <div className="compare-badge">
             <Venus />
             <span>
-              {preset.femaleSource === 'bonehub' ? 'Female · BoneHub CT' : 'Female · HRA v1.10'}
+              {preset.femaleSource === 'bonehub' ? __('Female · BoneHub CT') : __('Female · HRA v1.10')}
             </span>
           </div>
           {femaleAtlas && (
@@ -365,15 +367,15 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
                       setFemaleReload((n) => n + 1);
                     }}
                   >
-                    Reload female
+                    {__('Reload female')}
                   </button>
                 </>
               ) : (
                 <>
                   <span>
                     {preset.femaleSource === 'bonehub'
-                      ? 'Loading female CT skeleton'
-                      : 'Loading female reference'}
+                      ? __('Loading female CT skeleton')
+                      : __('Loading female reference')}
                   </span>
                   <ModelProgress progress={female.progress} comparison />
                 </>
@@ -384,7 +386,7 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
             <div className="compare-chip" role="status">
               <div className="compare-chip-body">
                 <div className="compare-chip-head">
-                  <strong>{displayName(femaleSelectedPart.name, 'en')}</strong>
+                  <strong>{displayName(femaleSelectedPart.name)}</strong>
                   <span>{familiar(femaleSelectedPart.name).label ?? systemName(femaleSelectedPart.system)}</span>
                 </div>
                 {femaleCard?.summary && <p>{femaleCard.summary}</p>}
@@ -392,7 +394,7 @@ export function Compare({ initialPreset = 'pelvis-bones', onPresetChange, cache 
               <button
                 className="compare-chip-close"
                 onClick={() => setFemaleSelectedId(null)}
-                aria-label="Clear female selection"
+                aria-label={__('Clear female selection')}
               >
                 <X />
               </button>

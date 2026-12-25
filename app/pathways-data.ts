@@ -1,4 +1,5 @@
 import type { Atlas, Concept, Part } from "./anatomy.ts";
+import { __, getLanguage } from "./i18n/index.ts";
 
 export type Stage = { name: string; text: string; ids: string[] };
 export type Route = {
@@ -680,7 +681,7 @@ function indexAtlas(atlas: Atlas) {
   return { parts, pairs, byId };
 }
 const cache = new WeakMap<Atlas, ReturnType<typeof indexAtlas>>();
-export function pathwaysFor(atlas: Atlas, concept: Concept): Route[] {
+export function pathwaysFor(atlas: Atlas, concept: Concept, lang: string = getLanguage()): Route[] {
   let index = cache.get(atlas);
   if (!index) {
     index = indexAtlas(atlas);
@@ -712,5 +713,23 @@ export function pathwaysFor(atlas: Atlas, concept: Concept): Route[] {
     };
     choices.push(pair);
   }
-  return choices;
+  if (lang === "en") return choices;
+  return choices.map((route) => ({
+    ...route,
+    name: __(route.name, undefined, lang),
+    stages: route.stages.map((s) => ({
+      ...s,
+      name: __(s.name, undefined, lang),
+      text: __(s.text, undefined, lang),
+    })),
+    ...(route.lesion
+      ? {
+          lesion: {
+            ...route.lesion,
+            question: __(route.lesion.question, undefined, lang),
+            result: __(route.lesion.result, undefined, lang),
+          },
+        }
+      : {}),
+  }));
 }

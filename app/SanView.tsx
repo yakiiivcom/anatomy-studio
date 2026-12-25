@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { useI18n, useLanguage } from "./i18n/index";
 import { readSan } from "./san";
 
 export function SanView() {
+  useLanguage();
+  const __ = useI18n();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -72,22 +75,21 @@ export function SanView() {
 
   return (
     <details className="members" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Explore the SA node in 3D · Histology</summary>
+      <summary>{__("Explore the SA node in 3D · Histology")}</summary>
       <p>
-        This reconstruction comes from a separate human heart. Its orientation follows the source
-        volume. The atlas marker only estimates its location.
+        {__("This reconstruction comes from a separate human heart. Its orientation follows the source volume. The atlas marker only estimates its location.")}
       </p>
       {open && (
         <>
-          {failed && <p role="alert">The 3D view could not load. Close and reopen to retry.</p>}
+          {failed && <p role="alert">{__("The 3D view could not load. Close and reopen to retry.")}</p>}
           <canvas
             ref={canvas}
             hidden={failed}
             style={{ width: "100%", aspectRatio: "1", borderRadius: 12 }}
-            aria-label="Sinoatrial node reconstructed from 4,233 tissue voxels"
+            aria-label={__("Sinoatrial node reconstructed from 4,233 tissue voxels")}
           />
           <label hidden={failed}>
-            Rotate around the slice axis
+            {__("Rotate around the slice axis")}
             <input
               ref={rotation}
               type="range"
@@ -100,7 +102,7 @@ export function SanView() {
         </>
       )}
       <p>
-        Voxel size 0.25 × 0.25 × 0.5 mm. Stepped edges reflect the spacing of the histology slices.
+        {__("Voxel size 0.25 × 0.25 × 0.5 mm. Stepped edges reflect the spacing of the histology slices.")}
       </p>
       <a
         className="ref-link"
@@ -108,7 +110,7 @@ export function SanView() {
         target="_blank"
         rel="noopener noreferrer"
       >
-        Chandler et al. · Histology
+        {__("Chandler et al. · Histology")}
       </a>
       <a
         className="ref-link"
@@ -116,7 +118,7 @@ export function SanView() {
         target="_blank"
         rel="noopener noreferrer"
       >
-        Kharche · Original SAN data · GPLv3
+        {__("Kharche · Original SAN data · GPLv3")}
       </a>
     </details>
   );

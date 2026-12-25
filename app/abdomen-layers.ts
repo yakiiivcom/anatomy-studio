@@ -1,5 +1,6 @@
 import { getRegions } from './discovery.ts';
 import { nativeExclusions, type Atlas, type Part, type Sex } from './anatomy.ts';
+import { __, getLanguage } from './i18n/index.ts';
 
 export interface AbdomenLayer {
   id: 'wall' | 'rectus' | 'transversus' | 'peritoneum' | 'viscera' | 'retroperitoneum';
@@ -47,8 +48,14 @@ export const ABDOMEN_LAYERS: readonly AbdomenLayer[] = [
   },
 ] as const;
 
-export function abdomenLayers(sex?: Sex): readonly AbdomenLayer[] {
-  return sex === 'female' ? [] : ABDOMEN_LAYERS;
+export function abdomenLayers(sex?: Sex, lang: string = getLanguage()): readonly AbdomenLayer[] {
+  if (sex === 'female') return [];
+  if (lang === 'en') return ABDOMEN_LAYERS;
+  return ABDOMEN_LAYERS.map((l) => ({
+    ...l,
+    title: __(l.title, undefined, lang),
+    summary: __(l.summary, undefined, lang),
+  }));
 }
 
 const RETROPERITONEAL_LYMPH_IDS = new Set([

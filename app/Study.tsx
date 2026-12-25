@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { Atlas, Part } from './anatomy';
 import { displayName } from './discovery';
+import { useI18n, useLanguage } from './i18n/index';
 import { medicalCard } from './medical-notes';
 import type { Practical } from './practicals';
 import { chapterFor, labNumber, orderedLabs, ordinal, reviewIndex } from './curriculum';
@@ -49,10 +50,12 @@ const watchTouch = (update: () => void) => {
 };
 
 function Sources({ lesson }: { lesson: Practical }) {
+  useLanguage();
+  const __ = useI18n();
   return (
     <details className="sources">
       <summary>
-        Sources <ChevronDown />
+        {__('Sources')} <ChevronDown />
       </summary>
       {lesson.sources.map((s) => (
         <a target="_blank" rel="noopener noreferrer" key={s.url} href={s.url}>
@@ -63,11 +66,14 @@ function Sources({ lesson }: { lesson: Practical }) {
   );
 }
 
-function formatTargetSummary(names: string[]) {
-  if (!names.length) return 'highlighted structure';
+function formatTargetSummary(
+  names: string[],
+  __: (text: string, vars?: Record<string, string | number>) => string,
+) {
+  if (!names.length) return __('highlighted structure');
   if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} or ${names[1]}`;
-  return `${names[0]}, ${names[1]}, and ${names.length - 2} more`;
+  if (names.length === 2) return __('{a} or {b}', { a: names[0], b: names[1] });
+  return __('{a}, {b}, and {count} more', { a: names[0], b: names[1], count: names.length - 2 });
 }
 
 export function Study({
@@ -123,6 +129,8 @@ export function Study({
   onRecallMode: (value: boolean) => void;
   answerRecall: (typed: string) => void;
 }) {
+  const lang = useLanguage();
+  const __ = useI18n();
   const { lesson, phase, index, order, attempts } = run;
   const referenced = sourceLesson(run);
   const path = orderedLabs.filter((u) => !maleOnly || u.sex === 'male');
@@ -189,7 +197,7 @@ export function Study({
         if (id === 'FJ2810' || id === 'HRAF0003') continue;
         const part = partMap.get(id);
         if (!part) continue;
-        const label = displayName(part.name, 'en');
+        const label = displayName(part.name);
         const key = label.toLowerCase();
         const isTarget = highlightSet.has(id);
         const existing = groups.get(key);
@@ -210,7 +218,7 @@ export function Study({
       else landmarkList.push(group);
     }
     return { targets: targetList, landmarks: landmarkList };
-  }, [isLearn, step, atlas, partMap, highlightSet]);
+  }, [isLearn, step, atlas, partMap, highlightSet, lang]);
 
   const inspectIsTarget = useMemo(
     () => isLearn && inspectIds.some((id) => highlightSet.has(id)),
@@ -285,13 +293,13 @@ export function Study({
 
   const phases = lesson.modules || !lesson.steps.length
     ? [
-        { id: 'quiz', label: 'Quiz' },
-        { id: 'results', label: 'Results' },
+        { id: 'quiz', label: __('Quiz') },
+        { id: 'results', label: __('Results') },
       ]
     : [
-        { id: 'learn', label: 'Lab' },
-        { id: 'quiz', label: 'Quiz' },
-        { id: 'results', label: 'Results' },
+        { id: 'learn', label: __('Lab') },
+        { id: 'quiz', label: __('Quiz') },
+        { id: 'results', label: __('Results') },
       ];
   const activePhaseIdx = phases.findIndex((p) => p.id === phase);
   const targetNames = targets.map((t) => t.label);
@@ -331,12 +339,12 @@ export function Study({
 
   const onward = nextUnit
     ? {
-        label: newBlock ? 'Next block' : 'Next lab',
-        name: newBlock ? nextBlock?.title : nextUnit.title,
+        label: newBlock ? __('Next block') : __('Next lab'),
+        name: newBlock ? (nextBlock?.title ? __(nextBlock.title) : undefined) : __(nextUnit.title),
         run: () => (newBlock ? onLibrary(nextBlock?.id) : transition(begin(nextUnit))),
       }
     : lesson.steps.length && !lesson.modules
-      ? { label: 'Course quiz', name: undefined, run: () => transition(begin(mixedSet(path), 'quiz')) }
+      ? { label: __('Course quiz'), name: undefined, run: () => transition(begin(mixedSet(path), 'quiz')) }
       : null;
   const retryButton = (kind: 'primary' | 'quiet') => (
     <button
@@ -353,7 +361,11 @@ export function Study({
       }
     >
       <RotateCcw />{' '}
-      {missed.length ? `Retry ${missed.length} missed` : lesson.id === 'mixed' ? 'New course quiz' : 'Retake quiz'}
+      {missed.length
+        ? __('Retry {count} missed', { count: missed.length })
+        : lesson.id === 'mixed'
+          ? __('New course quiz')
+          : __('Retake quiz')}
     </button>
   );
 
@@ -371,7 +383,7 @@ export function Study({
   });
 
   return (
-    <aside className={`study reader panel${phase === 'quiz' ? ' is-quiz' : ''}`} data-collapsed={collapsed} dir="ltr" lang="en" aria-label={isLearn ? 'Lab' : isResult ? 'Quiz results' : 'Quiz'}
+    <aside className={`study reader panel${phase === 'quiz' ? ' is-quiz' : ''}`} data-collapsed={collapsed} dir="ltr" lang={lang} aria-label={isLearn ? __('Lab') : isResult ? __('Quiz results') : __('Quiz')}
       onKeyDown={(event) => {
         // Enter and Space on a disclosure or link must not also advance the lab.
         if ((event.key === 'Enter' || event.key === ' ') && (event.target as Element).closest('summary, a'))
@@ -381,7 +393,7 @@ export function Study({
       <button
         type="button"
         className="detail-grip"
-        aria-label={collapsed ? 'Expand study panel' : 'Collapse study panel'}
+        aria-label={collapsed ? __('Expand study panel') : __('Collapse study panel')}
         aria-expanded={!collapsed}
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0) return;
@@ -405,7 +417,7 @@ export function Study({
       />
       <header className="panel-head">
         <button className="back-link" onClick={() => onLibrary()}>
-          <ChevronLeft /> Course
+          <ChevronLeft /> {__('Course')}
         </button>
         {!isResult && (
           <button
@@ -415,13 +427,13 @@ export function Study({
             aria-controls="lab-view-tools"
             onClick={() => setViewTools(!viewTools)}
           >
-            <SlidersHorizontal /> Display
+            <SlidersHorizontal /> {__('Display')}
           </button>
         )}
-        <Close label={isLearn ? 'Exit lab' : 'Exit quiz'} onClick={onClose} />
+        <Close label={isLearn ? __('Exit lab') : __('Exit quiz')} onClick={onClose} />
       </header>
       <div className="lesson-progress">
-        <ol className="phase-stepper" aria-label="Lab stages">
+        <ol className="phase-stepper" aria-label={__('Lab stages')}>
           {phases.map((stage, i) => {
             // The quiz can be opened directly, so an earlier lab is not marked complete.
             const done = i < activePhaseIdx && stage.id !== 'learn';
@@ -443,12 +455,12 @@ export function Study({
         <div className="study-index">
           <span>
             {isLearn
-              ? `Step ${index + 1} of ${count}`
+              ? __('Step {current} of {total}', { current: index + 1, total: count })
               : isResult
-                ? `${count} answered`
+                ? __('{count} answered', { count })
                 : run.retry
-                  ? `Retry · Question ${index + 1} of ${count}`
-                  : `Question ${index + 1} of ${count}`}
+                  ? __('Retry · Question {current} of {total}', { current: index + 1, total: count })
+                  : __('Question {current} of {total}', { current: index + 1, total: count })}
           </span>
         </div>
         <div className="progress-line">
@@ -457,7 +469,7 @@ export function Study({
               <button
                 key={i}
                 onClick={() => seek(i)}
-                aria-label={`Step ${i + 1}: ${lesson.steps[i].title}`}
+                aria-label={__('Step {step}: {title}', { step: i + 1, title: __(lesson.steps[i].title) })}
                 aria-current={i === index ? 'step' : undefined}
                 className={i <= index ? 'done' : ''}
               />
@@ -473,14 +485,14 @@ export function Study({
         </div>
       </div>
       {!isResult && (viewTools || labMove) && (
-        <div className="lab-view-toolbar" id="lab-view-tools" role="toolbar" aria-label="Display options">
-          <button type="button" onClick={onResetView} disabled={!ready} title="Restore the starting view">
+        <div className="lab-view-toolbar" id="lab-view-tools" role="toolbar" aria-label={__('Display options')}>
+          <button type="button" onClick={onResetView} disabled={!ready} title={__('Restore the starting view')}>
             {!onWidenView && <RotateCcw />}
-            <span>{onWidenView ? 'Close-up' : 'Reset view'}</span>
+            <span>{onWidenView ? __('Close-up') : __('Reset view')}</span>
           </button>
           {onWidenView && (
             <button type="button" onClick={onWidenView} disabled={!ready}>
-              Wider view
+              {__('Wider view')}
             </button>
           )}
           {onToggleBodyContext && (
@@ -489,10 +501,10 @@ export function Study({
               aria-pressed={bodyContext}
               disabled={!ready}
               onClick={onToggleBodyContext}
-              title={bodyContext ? 'Hide orientation outlines' : 'Show orientation outlines'}
+              title={bodyContext ? __('Hide orientation outlines') : __('Show orientation outlines')}
             >
               <User />
-              <span>Body outline</span>
+              <span>{__('Body outline')}</span>
             </button>
           )}
           {onToggleLabMove && (
@@ -502,10 +514,10 @@ export function Study({
               aria-pressed={labMove}
               disabled={!ready}
               onClick={onToggleLabMove}
-              title="Move parts in this step (M)"
+              title={__('Move parts in this step (M)')}
             >
               <Move />
-              <span>{labMove ? 'Done' : 'Move parts'}</span>
+              <span>{labMove ? __('Done') : __('Move parts')}</span>
             </button>
           )}
         </div>
@@ -516,64 +528,66 @@ export function Study({
             <span className="category">
               {lesson.modules
                 ? isResult
-                  ? lessonTitle(lesson)
-                  : referenced.region
-                : !lesson.steps.length ? lessonTitle(lesson) : 'Lab ' + labNumber(lesson.id) + ' · ' + lesson.title}
+                  ? __(lessonTitle(lesson))
+                  : __(referenced.region)
+                : !lesson.steps.length
+                  ? __(lessonTitle(lesson))
+                  : __('Lab {number} · {title}', { number: labNumber(lesson.id), title: __(lesson.title) })}
             </span>
           </div>
           {earlier && (
             <p className="quiz-earlier">
-              You left this quiz at {quizPlace(earlier)}.{' '}
+              {__('You left this quiz at {place}.', { place: quizPlace(earlier) })}{' '}
               <button type="button" disabled={!ready} onClick={() => transition(earlier.session, earlier.typed)}>
-                Resume
+                {__('Resume')}
               </button>
             </p>
           )}
           <h2 ref={questionHeading} tabIndex={phase === 'learn' ? undefined : -1}>
             {isLearn
-              ? step.title
+              ? __(step.title)
               : isResult
-                ? `${count - missed.length} of ${count} correct`
+                ? __('{correct} of {total} correct', { correct: count - missed.length, total: count })
                 : recallMode && q.correctIds?.length
-                  ? recallPrompt(q)
-                  : q.prompt}
+                  ? __(recallPrompt(q))
+                  : __(q.prompt)}
           </h2>
           {!isLearn && !isResult && !response && (
             <p className="quiz-how">
               {!q.correctIds?.length
-                ? 'Choose one answer.'
+                ? __('Choose one answer.')
                 : recallMode
-                  ? 'Type the name of the highlighted structure.'
-                  : 'Select it on the 3D model. Rotate first if you need to: your first selection is your answer.'}
+                  ? __('Type the name of the highlighted structure.')
+                  : __('Select it on the 3D model. Rotate first if you need to: your first selection is your answer.')}
             </p>
           )}
         </div>
         {isLearn ? (
           <div className="reading" key={index}>
-            <section className="lab-task-card" aria-label="Your task" ref={task}>
+            <section className="lab-task-card" aria-label={__('Your task')} ref={task}>
               <p className="lab-task-label" role="status">
                 {foundIn3d ? (
                   <span className="task-status is-found">
-                    <Check /> Found{step.cue ? '. Now:' : ''}
+                    <Check /> {step.cue ? __('Found. Now:') : __('Found')}
                   </span>
-                ) : skipped ? 'Look for this' : 'Your task · Optional'}
+                ) : skipped ? __('Look for this') : __('Your task · Optional')}
               </p>
               {foundIn3d || skipped ? (
-                step.cue && <p className="lab-task-primary">{step.cue}</p>
+                step.cue && <p className="lab-task-primary">{__(step.cue)}</p>
               ) : (
                 <>
                   <p className="lab-task-primary">
-                    {targetNames.length > 1 ? 'Select one of the highlighted structures' : 'Select the highlighted structure'}
+                    {targetNames.length > 1 ? __('Select one of the highlighted structures') : __('Select the highlighted structure')}
                     {targetNames.length > 0 && (
                       <>
-                        : <strong>{formatTargetSummary(targetNames)}</strong>
+                        : <strong>{formatTargetSummary(targetNames, __)}</strong>
                       </>
                     )}
                     .
                   </p>
                   {step.cue && (
                     <button type="button" className="answer-mode" onClick={() => setSkipped(true)}>
-                      Skip this task
+                      {__('Skip this task')}
                     </button>
                   )}
                 </>
@@ -587,41 +601,43 @@ export function Study({
                   </div>
                 </div>
                 <p className="quick-card-body">
-                  {inspectCard?.function ??
-                    inspectCard?.summary ??
-                    "Part of this step's anatomical view. Rotate or zoom to inspect its spatial relations."}
+                  {inspectCard?.function
+                    ? __(inspectCard.function)
+                    : inspectCard?.summary
+                      ? __(inspectCard.summary)
+                      : __("Part of this step's anatomical view. Rotate or zoom to inspect its spatial relations.")}
                 </p>
                 {inspectCard?.clinical && (
                   <p className="quick-card-clinical">
-                    <b>Clinical:</b> {inspectCard.clinical}
+                    <b>{__('Clinical:')}</b> {__(inspectCard.clinical)}
                   </p>
                 )}
                 <button type="button" className="quick-restore-link" onClick={unselect}>
-                  <X /> Clear selection
+                  <X /> {__('Clear selection')}
                 </button>
               </div>
             )}
-            <p>{step.text}</p>
+            <p>{__(step.text)}</p>
             {step.clinical && (
               <div className="clinical-note">
-                <b>Clinical</b>
-                <p>{step.clinical}</p>
+                <b>{__('Clinical')}</b>
+                <p>{__(step.clinical)}</p>
               </div>
             )}
             {last && (
               <div className="transfer">
-                <b>Before the quiz</b>
-                <p>{connections[lesson.id]}</p>
+                <b>{__('Before the quiz')}</b>
+                <p>{connections[lesson.id] ? __(connections[lesson.id]) : ''}</p>
                 <details className="self-check">
                   <summary>
-                    Can you find these? <ChevronDown />
+                    {__('Can you find these?')} <ChevronDown />
                   </summary>
                   <p className="self-check-lead">
-                    Rotate the model. Locate and explain each item before you start the quiz.
+                    {__('Rotate the model. Locate and explain each item before you start the quiz.')}
                   </p>
                   <ul>
                     {lesson.objectives.map((o) => (
-                      <li key={o}>{o}</li>
+                      <li key={o}>{__(o)}</li>
                     ))}
                   </ul>
                 </details>
@@ -633,8 +649,12 @@ export function Study({
                   onClick={() => changeDrill(practiceState(drills[0], 'step'))}>
                   <Crosshair />
                   <span>
-                    Practice this step
-                    <small>Not scored. Find {drills.length === 1 ? 'the landmark' : `${drills.length} landmarks`} without the highlight.</small>
+                    {__('Practice this step')}
+                    <small>
+                      {drills.length === 1
+                        ? __('Not scored. Find the landmark without the highlight.')
+                        : __('Not scored. Find {count} landmarks without the highlight.', { count: drills.length })}
+                    </small>
                   </span>
                   <ChevronRight />
                 </button>
@@ -642,7 +662,7 @@ export function Study({
               {targets.length + landmarks.length > 0 && (
                 <details className="lab-structures">
                   <summary>
-                    <span>Structures in this view <small>{targets.length + landmarks.length}</small></span> <ChevronDown />
+                    <span>{__('Structures in this view')} <small>{targets.length + landmarks.length}</small></span> <ChevronDown />
                   </summary>
                   <div className="structure-chips">
                     {[...targets, ...landmarks].map((group) => {
@@ -665,15 +685,15 @@ export function Study({
               )}
               <details className="lab-about">
                 <summary>
-                  <span>About this lab</span> <ChevronDown />
+                  <span>{__('About this lab')}</span> <ChevronDown />
                 </summary>
-                <p>{lesson.summary}</p>
+                <p>{__(lesson.summary)}</p>
                 {lesson.objectives.length > 0 && (
                   <>
-                    <b>What you will learn</b>
+                    <b>{__('What you will learn')}</b>
                     <ul className="lab-goals-list">
                       {lesson.objectives.map((o) => (
-                        <li key={o}>{o}</li>
+                        <li key={o}>{__(o)}</li>
                       ))}
                     </ul>
                   </>
@@ -681,14 +701,14 @@ export function Study({
                 {block && (
                   <button className="lab-context" onClick={() => onLibrary(block.id)}>
                     <BookOpen />
-                    Read block {ordinal(block.index)} · {block.title}
+                    {__('Read block {ordinal} · {title}', { ordinal: ordinal(block.index), title: __(block.title) })}
                     <ChevronRight />
                   </button>
                 )}
               </details>
               <Sources lesson={lesson} />
               <a className="ref-link" href={reportUrl} target="_blank" rel="noopener noreferrer">
-                Report an inaccuracy
+                {__('Report an inaccuracy')}
               </a>
             </div>
           </div>
@@ -696,12 +716,12 @@ export function Study({
           <>
             <p className="score-note">
               {missed.length
-                ? 'Open a missed question to see why, then retry.'
+                ? __('Open a missed question to see why, then retry.')
                 : run.retry
-                  ? 'You answered every missed question correctly.'
-                  : 'You answered every question correctly.'}
-              {missed.length > 0 && lesson.id !== 'spotter' && ' Missed questions are also saved in Course.'}
-              {!missed.length && lesson.steps.length > 0 && ' Course will show when this lab is due for review.'}
+                  ? __('You answered every missed question correctly.')
+                  : __('You answered every question correctly.')}
+              {missed.length > 0 && lesson.id !== 'spotter' && ` ${__('Missed questions are also saved in Course.')}`}
+              {!missed.length && lesson.steps.length > 0 && ` ${__('Course will show when this lab is due for review.')}`}
             </p>
             {[...order.keys()].sort((a, b) => Number(!!attempts[a]?.ok) - Number(!!attempts[b]?.ok)).map((i) => {
               const n = order[i];
@@ -709,12 +729,18 @@ export function Study({
               <details className="answer-review" key={n}>
                 <summary>
                   {attempts[i].ok ? <CheckCircle2 className="good" /> : <XCircle className="bad" />}
-                  <span>{lesson.questions[n].answer}</span>
+                  <span>{__(lesson.questions[n].answer)}</span>
                   <ChevronDown />
                 </summary>
-                <strong>{lesson.questions[n].prompt}</strong>
-                {!attempts[i].ok && <p>{attempts[i].option === -1 ? 'You asked for the answer.' : `Your answer · ${attempts[i].label}`}</p>}
-                <p>{lesson.questions[n].explanation}</p>
+                <strong>{__(lesson.questions[n].prompt)}</strong>
+                {!attempts[i].ok && (
+                  <p>
+                    {attempts[i].option === -1
+                      ? __('You asked for the answer.')
+                      : __('Your answer · {answer}', { answer: attempts[i].label })}
+                  </p>
+                )}
+                <p>{__(lesson.questions[n].explanation)}</p>
                 {(lesson.modules?.[n] ?? lesson).steps.length > 0 && (
                   <button
                     className="review-step"
@@ -730,7 +756,7 @@ export function Study({
                     }}
                   >
                     <BookOpen />
-                    Go to this step in the lab
+                    {__('Go to this step in the lab')}
                     <ArrowRight />
                   </button>
                 )}
@@ -739,7 +765,7 @@ export function Study({
             })}
             {!lesson.modules && lesson.sources.length > 0 && <Sources lesson={lesson} />}
             <a className="ref-link" href={reportUrl} target="_blank" rel="noopener noreferrer">
-              Report an inaccuracy
+              {__('Report an inaccuracy')}
             </a>
           </>
         ) : (
@@ -762,8 +788,8 @@ export function Study({
                           type="text"
                           value={recallInput}
                           onChange={(e) => setRecallInput(e.target.value)}
-                          placeholder="Structure name"
-                          aria-label={recallNeedsSide(q.answer) ? 'Structure name and side' : 'Structure name'}
+                          placeholder={__('Structure name')}
+                          aria-label={recallNeedsSide(q.answer) ? __('Structure name and side') : __('Structure name')}
                           autoComplete="off"
                           autoCorrect="off"
                           autoCapitalize="none"
@@ -772,7 +798,7 @@ export function Study({
                           disabled={!ready}
                         />
                         <button className="primary" type="submit" disabled={!ready || !recallInput.trim()}>
-                          Check
+                          {__('Check')}
                         </button>
                       </div>
                     </form>
@@ -783,7 +809,7 @@ export function Study({
                     disabled={!ready}
                     onClick={() => onRecallMode(!recallMode)}
                   >
-                    {recallMode ? 'Select on the 3D model instead' : 'Type the name instead'}
+                    {recallMode ? __('Select on the 3D model instead') : __('Type the name instead')}
                   </button>
                 </>
               )
@@ -805,7 +831,7 @@ export function Study({
                     onClick={() => answer(i)}
                   >
                     <span>{String.fromCharCode(i + 65)}</span>
-                    {choice}
+                    {__(choice)}
                   </button>
                 ))}
               </div>
@@ -814,26 +840,28 @@ export function Study({
               <div ref={result} tabIndex={-1} role="status" className={`feedback ${response.ok ? 'correct' : 'incorrect'}`}>
                 <strong>
                   {response.ok ? <CheckCircle2 /> : <XCircle />}
-                  {response.ok ? 'Correct' : response.option === -1 ? 'Counted as missed' : 'Incorrect'}
+                  {response.ok ? __('Correct') : response.option === -1 ? __('Counted as missed') : __('Incorrect')}
                 </strong>
-                {!response.ok && response.option !== -1 && <p className="your-answer">Your answer · {response.label}</p>}
-                {!response.ok && <p className="right-answer">Correct answer · <b>{q.answer}</b></p>}
-                {response.ok && <b>{q.answer}</b>}
-                <p>{q.explanation}</p>
+                {!response.ok && response.option !== -1 && (
+                  <p className="your-answer">{__('Your answer · {answer}', { answer: response.label })}</p>
+                )}
+                {!response.ok && <p className="right-answer">{__('Correct answer')} · <b>{__(q.answer)}</b></p>}
+                {response.ok && <b>{__(q.answer)}</b>}
+                <p>{__(q.explanation)}</p>
                 {reviewStep && (
                   <button className="outline review-3d" aria-pressed={reviewing} onClick={review}
-                    title={reviewing ? undefined : 'Show the lab step that teaches this: ' + reviewStep.title}>
-                    {reviewing ? 'Return to question' : 'Review in 3D'}
+                    title={reviewing ? undefined : __('Show the lab step that teaches this: {title}', { title: __(reviewStep.title) })}>
+                    {reviewing ? __('Return to question') : __('Review in 3D')}
                   </button>
                 )}
                 {reviewing && reviewStep && (
                   <div ref={reviewText} className="lesson-review">
                     <b>
-                      {q.correctIds?.length ? q.answer : `Step ${stepIndex + 1}`} · {reviewStep.title}
+                      {q.correctIds?.length ? __(q.answer) : __('Step {step}', { step: stepIndex + 1 })} · {__(reviewStep.title)}
                     </b>
-                    <p>{reviewStep.text}</p>
-                    {reviewStep.cue && <p>{reviewStep.cue}</p>}
-                    {reviewStep.clinical && <p>{reviewStep.clinical}</p>}
+                    <p>{__(reviewStep.text)}</p>
+                    {reviewStep.cue && <p>{__(reviewStep.cue)}</p>}
+                    {reviewStep.clinical && <p>{__(reviewStep.clinical)}</p>}
                   </div>
                 )}
               </div>
@@ -842,7 +870,7 @@ export function Study({
               <>
                 {referenced.sources.length > 0 && <Sources lesson={referenced} />}
                 <a className="ref-link" href={reportUrl} target="_blank" rel="noopener noreferrer">
-                  Report an inaccuracy
+                  {__('Report an inaccuracy')}
                 </a>
               </>
             )}
@@ -856,19 +884,19 @@ export function Study({
               <button
                 className="outline"
                 disabled={!index}
-                aria-label="Previous step"
+                aria-label={__('Previous step')}
                 onClick={() => seek(index - 1)}
               >
                 <ArrowLeft />
               </button>
               <button className="primary" onClick={goNext} disabled={!ready}>
-                {last ? 'Start the quiz' : 'Next step'}
+                {last ? __('Start the quiz') : __('Next step')}
                 <ArrowRight />
               </button>
             </div>
             {!last && (
               <button className="quiet" onClick={() => transition(begin(lesson, 'quiz'))}>
-                Skip to quiz
+                {__('Skip to quiz')}
                 <ChevronRight />
               </button>
             )}
@@ -889,12 +917,12 @@ export function Study({
           </>
         ) : response ? (
           <button className="primary" disabled={!ready} onClick={goNext}>
-            {last ? 'See results' : 'Next question'}
+            {last ? __('See results') : __('Next question')}
             <ArrowRight />
           </button>
         ) : (
           <button className="outline show-answer" disabled={!ready} onClick={() => (confirm ? answer(-1) : setConfirm(true))}>
-            {confirm ? 'Show answer and count as missed' : 'Show answer'}
+            {confirm ? __('Show answer and count as missed') : __('Show answer')}
           </button>
         )}
       </footer>

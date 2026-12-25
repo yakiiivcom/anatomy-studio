@@ -3,6 +3,7 @@ import type { Concept } from "./anatomy";
 import { displayName } from "./discovery";
 import { layoutLabels, type LabelPoint as Point } from "./label-layout";
 import type { Insets as Frame } from "./scene-math";
+import { useI18n, useLanguage } from "./i18n/index";
 import "./structure-labels.css";
 
 type Label = { id: string; name: string };
@@ -26,7 +27,7 @@ export function useStructureLabels(selection: Concept | null, visible: string[],
             toggle: () =>
               active
                 ? remove(anchor)
-                : setPins((old) => [...old, { id: anchor, name: displayName(selection.name) }]),
+                : setPins((old) => [...old, { id: anchor, name: selection.name }]),
           }
         : undefined,
     overlay: (frame: Frame) =>
@@ -50,6 +51,8 @@ function StructureLabels({
   render: React.RefObject<(points: Point[]) => void>;
   remove: (id: string) => void;
 }) {
+  const lang = useLanguage();
+  const __ = useI18n();
   const [points, setPoints] = useState<Point[]>([]);
   useLayoutEffect(() => {
     render.current = setPoints;
@@ -73,22 +76,25 @@ function StructureLabels({
           </g>
         ))}
       </svg>
-      {labels.map(({ id, name, x, y, side, maxWidth }) => (
-        <button
-          key={id}
-          title={name + " · Remove label"}
-          aria-label={"Remove label for " + name}
-          style={{
-            left: x,
-            top: y,
-            maxWidth,
-            transform: side ? "translateY(-50%)" : "translate(-100%, -50%)",
-          }}
-          onClick={() => remove(id)}
-        >
-          {name}
-        </button>
-      ))}
+      {labels.map(({ id, name, x, y, side, maxWidth }) => {
+        const label = displayName(name, lang);
+        return (
+          <button
+            key={id}
+            title={__("{name} · Remove label", { name: label })}
+            aria-label={__("Remove label for {name}", { name: label })}
+            style={{
+              left: x,
+              top: y,
+              maxWidth,
+              transform: side ? "translateY(-50%)" : "translate(-100%, -50%)",
+            }}
+            onClick={() => remove(id)}
+          >
+            {label}
+          </button>
+        );
+      })}
     </div>
   );
 }

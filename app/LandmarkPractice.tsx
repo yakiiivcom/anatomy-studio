@@ -2,6 +2,7 @@ import { Picker } from './Picker';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, RotateCcw, User } from 'lucide-react';
 import { displayName } from './discovery';
+import { useI18n, useLanguage } from './i18n/index';
 import { orderedLabs } from './curriculum';
 import type { Part } from './anatomy';
 import type { LandmarkDrill } from './landmark-drills';
@@ -37,6 +38,8 @@ export function LandmarkPractice({
   missedCount = 0,
   retryMissed,
 }: Props) {
+  useLanguage();
+  const __ = useI18n();
   const { item, picked, result } = state;
   const index = items.findIndex(
     (entry) => entry.labId === item.labId && entry.step === item.step && entry.prompt === item.prompt,
@@ -78,54 +81,60 @@ export function LandmarkPractice({
   for (const id of visible) {
     const part = parts.get(id);
     if (!part || id === 'FJ2810' || id === 'HRAF0003') continue;
-    const label = displayName(part.name, 'en');
+    const label = displayName(part.name);
     labels.set(label, [...(labels.get(label) ?? []), id]);
   }
   const pickedPart = picked && parts.get(picked);
   return (
-    <aside className="study reader panel drill" aria-label="Landmark practice">
+    <aside className="study reader panel drill" aria-label={__('Landmark practice')}>
       <header className="panel-head">
         <button className="back-link" onClick={() => change(null)}>
-          <ChevronLeft /> Back to step
+          <ChevronLeft /> {__('Back to step')}
         </button>
         {toggleContext && (
           <button
             className="drill-context"
             disabled={!ready}
             onClick={toggleContext}
-            aria-label="Body outline"
+            aria-label={__('Body outline')}
             aria-pressed={bodyContext}
-            title={bodyContext ? 'Hide orientation outlines' : 'Show orientation outlines'}
+            title={bodyContext ? __('Hide orientation outlines') : __('Show orientation outlines')}
           >
             <User size={16} />
-            <span>Outline</span>
+            <span>{__('Outline')}</span>
           </button>
         )}
         <button className="back-link" disabled={!ready} onClick={reset}>
-          <RotateCcw /> Reset view
+          <RotateCcw /> {__('Reset view')}
         </button>
       </header>
       <div className="reader-scroll" ref={reader}>
         <span className="category">
-          {state.retryItems ? 'Retry' : 'Practice'}{items.length > 1 && index >= 0 && ` ${number} of ${items.length}`} · Not scored
+          {items.length > 1 && index >= 0
+            ? state.retryItems
+              ? __('Retry {number} of {total} · Not scored', { number, total: items.length })
+              : __('Practice {number} of {total} · Not scored', { number, total: items.length })
+            : state.retryItems
+              ? __('Retry · Not scored')
+              : __('Practice · Not scored')}
         </span>
         {sequenceSpansSteps && (
           <span className="drill-reference">
             {labTitle && (
               <>
-                <span className="drill-reference-name" title={labTitle}>
-                  {labTitle}
+                <span className="drill-reference-name" title={__(labTitle)}>
+                  {__(labTitle)}
                 </span>
                 <span aria-hidden="true">·</span>
               </>
             )}
-            <span>Step {item.step}</span>
+            <span>{__('Step {step}', { step: item.step })}</span>
           </span>
         )}
         <h2 ref={heading} tabIndex={-1}>
-          {item.prompt}
+          {__(item.prompt)}
         </h2>
-        {!result && <p className="drill-how">Select it on the 3D model, or choose its name below.</p>}
+        {!result && <p className="drill-how">{__('Select it on the 3D model, or choose its name below.')}</p>}
         {!result && (
           <form
             className="drill-picker"
@@ -136,19 +145,19 @@ export function LandmarkPractice({
             }}
           >
             <Picker
-              label="Structure in this view"
+              label={__('Structure in this view')}
               describedBy="drill-feedback"
               value={choice}
               disabled={!ready}
               onEscape={() => change(null)}
               onChange={setChoice}
               options={[
-                { value: '', label: 'Choose a structure' },
+                { value: '', label: __('Choose a structure') },
                 ...[...labels.keys()].sort().map(label => ({ value: label, label })),
               ]}
             />
             <button className="outline" disabled={!ready || !choice}>
-              Check
+              {__('Check')}
             </button>
           </form>
         )}
@@ -156,13 +165,13 @@ export function LandmarkPractice({
           {result ? (
             <>
               <strong>
-                {result === 'found' ? 'Correct' : 'Answer'} · {item.answer}
+                {result === 'found' ? __('Correct') : __('Answer')} · {__(item.answer)}
               </strong>
-              <p>{item.explanation}</p>
+              <p>{__(item.explanation)}</p>
             </>
           ) : pickedPart ? (
             <p>
-              You selected <strong>{displayName(pickedPart.name, 'en')}</strong>. Try again.
+              {__('You selected')} <strong>{displayName(pickedPart.name)}</strong>. {__('Try again.')}
             </p>
           ) : null}
         </div>
@@ -176,9 +185,9 @@ export function LandmarkPractice({
                   advanceFrom.current = event.currentTarget;
                   retryMissed();
                 }}>
-                  Retry missed ({missedCount}) <ArrowRight />
+                  {__('Retry missed ({count})', { count: missedCount })} <ArrowRight />
                 </button>
-                <button className="quiet" onClick={() => change(null)}>Return to step</button>
+                <button className="quiet" onClick={() => change(null)}>{__('Return to step')}</button>
               </>
             ) : (
               <>
@@ -186,21 +195,21 @@ export function LandmarkPractice({
                   if (next) advanceFrom.current = event.currentTarget;
                   change(next ? { item: next } : null);
                 }}>
-                  {next ? 'Next landmark' : 'Return to step'} <ArrowRight />
+                  {next ? __('Next landmark') : __('Return to step')} <ArrowRight />
                 </button>
                 <button className="quiet" onClick={(event) => {
                   advanceFrom.current = event.currentTarget;
                   setChoice('');
                   change({ item });
                 }}>
-                  Try again
+                  {__('Try again')}
                 </button>
               </>
             )}
           </>
         ) : (
           <button className="outline" disabled={!ready} onClick={() => change({ ...state, result: 'shown' })}>
-            Show answer
+            {__('Show answer')}
           </button>
         )}
       </footer>

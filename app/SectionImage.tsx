@@ -9,6 +9,7 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from 'react';
+import { useI18n, useLanguage } from './i18n/index';
 import './section-image.css';
 
 export type SectionMode = 'photo' | 'soft' | 'bone' | 'lung';
@@ -93,12 +94,19 @@ interface Name { label: Label; side: 0 | 1; lines: string[]; y: number; height: 
 
 /** Two columns of names beside the image, in height order, never overlapping.
  * Returns null when they cannot all fit, and the viewer then shows dots only. */
-function layoutNames(labels: Label[], plane: Plane, margin: number, size: number, bottom: number) {
+function layoutNames(
+  labels: Label[],
+  plane: Plane,
+  margin: number,
+  size: number,
+  bottom: number,
+  translate: (text: string) => string,
+) {
   const line = Math.round(size * 1.18);
   const gap = 4;
   const room = bottom - NAMES_TOP;
   const rows = labels.map((label) => {
-    const lines = wrap(label.name, size, margin - 16);
+    const lines = wrap(translate(label.name), size, margin - 16);
     return { label, lines, height: lines.length * line, at: plane.top + label.y * plane.height };
   });
   type Row = (typeof rows)[number];
@@ -248,6 +256,8 @@ export function SectionImage({
   donor,
   line,
 }: Props) {
+  useLanguage();
+  const __ = useI18n();
   const howId = useId();
   const stageRef = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
@@ -321,7 +331,7 @@ export function SectionImage({
     (l) => !l.photoOnly || (current!.compare ? l.x < at : current!.photo),
   );
   const names = margin && points.length
-    ? layoutNames(points, plane, margin, size, height - NAMES_BOTTOM)
+    ? layoutNames(points, plane, margin, size, height - NAMES_BOTTOM, __)
     : null;
   const px = (l: Label) => plane.left + l.x * plane.width;
   const py = (l: Label) => plane.top + l.y * plane.height;
@@ -450,7 +460,10 @@ export function SectionImage({
   const photoShowing = comparing || effective === 'photo';
   const usable = !!labels?.some((l) => !l.photoOnly || photoShowing);
   const percent = Math.round(at * 100);
-  const alt = `${comparing ? 'Color photograph and CT' : MODES.find((m) => m.id === effective)!.alt}, transverse section at ${slice.level}`;
+  const alt = __('{mode}, transverse section at {level}', {
+    mode: comparing ? __('Color photograph and CT') : __(MODES.find((m) => m.id === effective)!.alt),
+    level: slice.level,
+  });
   const crowded = namesOn && points.length > 0 && !names;
 
   return (
@@ -465,7 +478,7 @@ export function SectionImage({
           ? { height: Math.max(fullWidth / ratio, 286) }
           : { aspectRatio: `${frame.width} / ${frame.height}` }}
         role="group"
-        aria-label={`Cross section image, ${slice.level}. Up and down arrow keys change slice.`}
+        aria-label={__('Cross section image, {level}. Up and down arrow keys change slice.', { level: slice.level })}
         aria-describedby={howId}
         tabIndex={0}
         onPointerDown={onPointerDown}
@@ -548,19 +561,19 @@ export function SectionImage({
 
         {splitView && (
           <>
-            <span className="section-side" aria-hidden="true">Photograph</span>
-            <span className="section-side" data-side="right" aria-hidden="true">CT</span>
+            <span className="section-side" aria-hidden="true">{__('Photograph')}</span>
+            <span className="section-side" data-side="right" aria-hidden="true">{__('CT')}</span>
             <div
               className="section-split"
               style={{ left: plane.left + at * plane.width }}
               role="slider"
               tabIndex={0}
-              aria-label="Compare photograph and CT"
+              aria-label={__('Compare photograph and CT')}
               aria-orientation="horizontal"
               aria-valuemin={Math.round(lo * 100)}
               aria-valuemax={Math.round((1 - lo) * 100)}
               aria-valuenow={percent}
-              aria-valuetext={`Photograph ${percent} percent, CT ${100 - percent} percent`}
+              aria-valuetext={__('Photograph {photo} percent, CT {ct} percent', { photo: percent, ct: 100 - percent })}
               onPointerDown={(e) => {
                 if (e.button) return;
                 dragging.current = true;
@@ -585,7 +598,7 @@ export function SectionImage({
             type="button"
             className="section-dot"
             style={{ left: px(l), top: py(l) }}
-            aria-label={l.name + (l.ids?.length && onPick ? ', select in the model' : '')}
+            aria-label={l.ids?.length && onPick ? __('{name}, select in the model', { name: __(l.name) }) : __(l.name)}
             aria-hidden={names ? true : undefined}
             tabIndex={names ? -1 : 0}
             data-active={l === activeLabel || undefined}
@@ -626,7 +639,8 @@ export function SectionImage({
         })}
 
         {tip && (() => {
-          const half = textWidth(tip.name, size + 1) / 2 + 14;
+          const tipText = __(tip.name);
+          const half = textWidth(tipText, size + 1) / 2 + 14;
           return (
             <span
               className="section-tip"
@@ -638,7 +652,7 @@ export function SectionImage({
                 left: clamp(px(tip), half, Math.max(half, width - half)),
               }}
             >
-              {tip.name}
+              {tipText}
             </span>
           );
         })()}
@@ -657,18 +671,18 @@ export function SectionImage({
 
         {(failed || !baseUrl) && !dimmed && (
           <div className="section-hold" role="status">
-            <span>{baseUrl ? 'This image did not load.' : 'No image at this level.'}</span>
-            {baseUrl && <button type="button" onClick={retry}>Try again</button>}
+            <span>{baseUrl ? __('This image did not load.') : __('No image at this level.')}</span>
+            {baseUrl && <button type="button" onClick={retry}>{__('Try again')}</button>}
           </div>
         )}
       </div>
 
       {hasLabelTool && (usable || namesOn) && (
         <button type="button" className="section-draft" aria-pressed={namesOn} onClick={() => setNamesOn(!namesOn)}>
-          Draft labels
+          {__('Draft labels')}
         </button>
       )}
-      <div className="section-types" role="group" aria-label="Image type">
+      <div className="section-types" role="group" aria-label={__('Image type')}>
         {MODES.filter((m) => slice[m.id]).map((m) => (
           <button
             key={m.id}
@@ -679,23 +693,25 @@ export function SectionImage({
               onMode(m.id);
             }}
           >
-            {m.name}
+            {__(m.name)}
           </button>
         ))}
       </div>
-      {donor === 'female' && <p className="section-credit">Donated body. Courtesy of the U.S. National Library of Medicine. Images may differ from NLM’s latest data.</p>}
+      {donor === 'female' && <p className="section-credit">{__('Donated body. Courtesy of the U.S. National Library of Medicine. Images may differ from NLM’s latest data.')}</p>}
       {canCompare && (
         <button type="button" className="section-link section-compare section-extra" aria-pressed={comparing} onClick={() => setCompare(!compare)}>
-          {comparing ? 'Stop comparing' : 'Compare photograph and CT'}
+          {comparing ? __('Stop comparing') : __('Compare photograph and CT')}
         </button>
       )}
       <p id={howId} className="section-how">
         {line
-          ? `The line on this ${slice.level} image is your cut, seen from the feet.`
-          : "Seen from the feet, so the patient's right is on your left."}
+          ? __('The line on this {level} image is your cut, seen from the feet.', { level: slice.level })
+          : __("Seen from the feet, so the patient's right is on your left.")}
         {hasLabelTool && (usable || namesOn) && !quiet && (usable
-          ? ` Draft labels${comparing || effective !== 'photo' ? ', placed on the photograph and' : ','} not yet reviewed by an anatomist.${crowded ? ' Select a dot to read a name that does not fit.' : ''}`
-          : ' No labels on this slice.')}
+          ? ` ${comparing || effective !== 'photo'
+              ? __('Draft labels, placed on the photograph and not yet reviewed by an anatomist.')
+              : __('Draft labels, not yet reviewed by an anatomist.')}${crowded ? ` ${__('Select a dot to read a name that does not fit.')}` : ''}`
+          : ` ${__('No labels on this slice.')}`)}
       </p>
     </div>
   );

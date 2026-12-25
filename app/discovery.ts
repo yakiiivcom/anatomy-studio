@@ -4,6 +4,7 @@ import { commonGroups, everyday, familiar, groupTerms, knownWords, nearMissing }
 import { isGuide } from './guides.ts';
 import { provenanceOf, nativeExclusions, type Atlas, type Concept, type Part } from './anatomy.ts';
 import { fittedBounds } from './female-fit.ts';
+import { __, getActiveDictionary, getLanguage } from './i18n/index.ts';
 
 // These are view-level corrections. Keep the original files, identifiers, geometry,
 // and source names intact so a selection can always be traced to its dataset.
@@ -236,7 +237,7 @@ export interface Region {
 }
 
 /** Deliberately small, readable teaching views. Fitted parts retain their source IDs. */
-export function getRegions(raw: Atlas, _language: 'en' = 'en'): Region[] {
+export function getRegions(raw: Atlas, language: string = getLanguage()): Region[] {
   const atlas = prepareAtlas(raw);
   const pick = selection(atlas);
   const female = atlas.sex === 'female';
@@ -344,7 +345,7 @@ export function getRegions(raw: Atlas, _language: 'en' = 'en'): Region[] {
       ['ZA:nerve-median-r','FJ3349','FJ3391','FJ1503','FJ1498','FJ3350','FJ3352','FJ3354','FJ3356',
        'FJ3193','FJ3196','FJ3197','FJ3198','FJ3292','FJ3303','FJ3306','FJ3322','FJ3325','FJ3326','FJ3327']);
   }
-  return [
+  const regions = [
     {
       id: 'thorax',
       title: 'Thorax',
@@ -440,6 +441,12 @@ export function getRegions(raw: Atlas, _language: 'en' = 'en'): Region[] {
     },
     ...peripheral,
   ].filter((region) => region.elements.length);
+  if (language === 'en') return regions;
+  return regions.map((region) => ({
+    ...region,
+    title: __(region.title, undefined, language),
+    description: __(region.description, undefined, language),
+  }));
 }
 
 // Keep names in the source record unchanged. The display and search layers
@@ -508,14 +515,15 @@ function englishName(name: string): string {
   return original.charAt(0).toUpperCase() + original.slice(1).replace(/oesophag/g, 'esophag');
 }
 
-export function displayName(name: string, _language: 'en' = 'en'): string {
+export function displayName(name: string, language: string = getLanguage()): string {
   const result = englishName(name);
   const key = name.toLowerCase().trim();
-  if (key.endsWith('mediastinum')) return result + ' (selected structures)';
-  if (key === 'peritoneum' || key === 'visceral peritoneum') {
-    return result + ' (selected mesenteries)';
-  }
-  return result;
+  const formatted = key.endsWith('mediastinum')
+    ? result + ' (selected structures)'
+    : key === 'peritoneum' || key === 'visceral peritoneum'
+      ? result + ' (selected mesenteries)'
+      : result;
+  return language === 'en' ? formatted : __(formatted, undefined, language);
 }
 
 // Aliases expand a specific known structure, never a query substring. In
@@ -673,10 +681,15 @@ const abbreviations = new Set(
 
 function normalize(text: string) {
   return text
+    .normalize('NFC')
     .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f.]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/ё/g, 'е')
+    .replace(/[\u00c0-\u024f\u1e00-\u1eff]/g, (ch) =>
+      ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''),
+    )
+    .replace(/([a-z])[\u0300-\u036f]+/g, '$1')
+    .replace(/\./g, '')
+    .replace(/[^\p{L}0-9]+/gu, ' ')
     .trim()
     .replace(/^fma (\d+)/, 'fma$1')
     .replace(/^rt /, 'right ')
@@ -805,9 +818,9 @@ function indexFor(atlas: Atlas): Entry[] {
         ...(concept.id === 'FIT:recurrent-laryngeal' ? ['recurrent', 'laryngeal recurrent nerve'] : []),
         ...(plain.endsWith('recurrent laryngeal nerve') ? [plain.replace('recurrent laryngeal nerve','rln')] : []),
         name,
-        displayName(name),
+        displayName(name, 'en'),
         ...aliases(label),
-        ...(concept.id.startsWith('GROUP:') ? groupTerms(concept.id) : familiar(concept.name, concept.id).aliases),
+        ...(concept.id.startsWith('GROUP:') ? groupTerms(concept.id) : familiar(concept.name, concept.id, 'en').aliases),
       ]
         .filter(Boolean)
         .map(normalize);
@@ -818,21 +831,66 @@ function indexFor(atlas: Atlas): Entry[] {
   return entries;
 }
 
+const localizedIndexes = new WeakMap<Atlas, WeakMap<ReadonlyMap<string, string>, Entry[]>>();
+
+function localizedIndexFor(atlas: Atlas, language: string): Entry[] {
+  const base = indexFor(atlas);
+  const dict = getActiveDictionary(language);
+  if (!dict) return base;
+  let byDict = localizedIndexes.get(atlas);
+  if (!byDict) {
+    byDict = new WeakMap();
+    localizedIndexes.set(atlas, byDict);
+  }
+  let entries = byDict.get(dict);
+  if (!entries) {
+    entries = base.map((entry) => {
+      const eng = englishName(entry.concept.name);
+      const disp = displayName(entry.concept.name, 'en');
+      const extra: string[] = [];
+      const tEng = __(eng, undefined, language);
+      if (tEng !== eng) extra.push(normalize(tEng));
+      if (disp !== eng) {
+        const tDisp = __(disp, undefined, language);
+        if (tDisp !== disp) extra.push(normalize(tDisp));
+      }
+      const famLabel = familiar(entry.concept.name, entry.concept.id, 'en').label;
+      if (famLabel) {
+        const tFam = __(famLabel, undefined, language);
+        if (tFam !== famLabel) extra.push(normalize(tFam));
+      }
+      const clean = extra.filter(Boolean);
+      if (!clean.length) return entry;
+      return { ...entry, terms: [...new Set([...entry.terms, ...clean])] };
+    });
+    byDict.set(dict, entries);
+  }
+  return entries;
+}
+
 export type SearchSource = 'all' | 'native' | 'registered' | 'approximate' | 'diagrams';
 
-export function searchBySource(atlas: Atlas, query: string, source: SearchSource, saved?: Concept[]) {
+export function searchBySource(
+  atlas: Atlas,
+  query: string,
+  source: SearchSource,
+  saved?: Concept[],
+  language: string = getLanguage(),
+) {
   if (saved && query.trim()) {
     // A saved selection can be a single member of a larger atlas concept.
     // Preserve the saved geometry and order when matching names and aliases.
-    const hits = new Set(searchAtlas(atlas, query, 'en', Infinity).map(c => c.id));
+    const hits = new Set(searchAtlas(atlas, query, language, Infinity).map(c => c.id));
     const term = normalize(query);
     saved = saved.filter(c => hits.has(c.id) || (!!term && (
-      normalize(displayName(c.name)).includes(term) || c.elements.some(id => normalize(id) === term)
+      normalize(displayName(c.name, 'en')).includes(term) ||
+      (language !== 'en' && normalize(displayName(c.name, language)).includes(term)) ||
+      c.elements.some(id => normalize(id) === term)
     )));
   }
-  if (source === 'all') return saved ?? searchAtlas(atlas, query);
+  if (source === 'all') return saved ?? searchAtlas(atlas, query, language);
   // A source applies to the full index, including entries beyond the first page.
-  const candidates = saved ?? (query.trim() ? searchAtlas(atlas, query, 'en', Infinity) : atlas.concepts);
+  const candidates = saved ?? (query.trim() ? searchAtlas(atlas, query, language, Infinity) : atlas.concepts);
   const matches = candidates.filter((c) => {
     if (source === 'diagrams') return isGuide(c.id);
     if (isGuide(c.id)) return false;
@@ -847,7 +905,7 @@ export function searchBySource(atlas: Atlas, query: string, source: SearchSource
 interface Match { entry: Entry; score: number }
 
 /** Exact name or alias, phrase prefix, complete word, then partial matches. */
-function rank(entries: Entry[], q: string): Match[] {
+function rank(entries: Entry[], q: string, language = 'en'): Match[] {
   const tokens = q.split(' ');
   const identifier = /^(?:bh|fma|hra|borrowed|vhf)/.test(q);
   // Inside a word, a fragment this short is noise: "ear" is not the "heart".
@@ -874,6 +932,9 @@ function rank(entries: Entry[], q: string): Match[] {
   // A group leads its members, but never a source structure of the same name.
   const own = new Set(found.filter(({ entry }) => !entry.concept.id.startsWith('GROUP:')).map(({ entry }) => entry.label));
   const leads = ({ entry }: Match) => Number(entry.concept.id.startsWith('GROUP:') && !own.has(entry.label));
+  const isDirect = (name: string) =>
+    normalize(displayName(name, language)) === q ||
+    (language !== 'en' && normalize(displayName(name, 'en')) === q);
   // Prefer a direct name in the current language over an equally good alias.
   return found.sort(
     (a, b) =>
@@ -885,15 +946,14 @@ function rank(entries: Entry[], q: string): Match[] {
         : 0) ||
       leads(b) - leads(a) ||
       (a.score === 0
-        ? Number(normalize(displayName(b.entry.concept.name)) === q) -
-          Number(normalize(displayName(a.entry.concept.name)) === q)
+        ? Number(isDirect(b.entry.concept.name)) - Number(isDirect(a.entry.concept.name))
         : 0) ||
       a.entry.label.length - b.entry.label.length,
   );
 }
 
 /** Ordinary names first, then the region lists and rewrites for everyday words. */
-function lookup(entries: Entry[], q: string): Entry[] {
+function lookup(entries: Entry[], q: string, language = 'en'): Entry[] {
   const labeled = (label: string) => entries.find((entry) => entry.label === label);
   const sided = /^(left|right) (.+)$/.exec(q);
   const side = sided?.[1];
@@ -901,13 +961,13 @@ function lookup(entries: Entry[], q: string): Entry[] {
   const { name, labels, requires } = everyday(base);
   if (requires && !labeled(requires)) return [];
   const direct = labeled(q);
-  if (name && !direct) return lookup(entries, side ? side + ' ' + name : name);
-  let found = rank(entries, q);
+  if (name && !direct) return lookup(entries, side ? side + ' ' + name : name, language);
+  let found = rank(entries, q, language);
   if (found[0]?.score !== 0) {
     // "Kidney left" and "L femur" are the same request as "left kidney" and "left femur".
     const swapped = q.replace(/^(.+) (left|right)$/, '$2 $1').replace(/^l (?!s?\d)/, 'left ').replace(/^r (?!s?\d)/, 'right ');
     if (swapped !== q) {
-      const better = lookup(entries, swapped);
+      const better = lookup(entries, swapped, language);
       if (better.length) return better;
     }
   }
@@ -1014,9 +1074,9 @@ function repairs(entries: Entry[], q: string): string[] {
 
 /** Exact names and aliases, partial names, then singular forms, a dropped
  * "muscle" or "bone", and finally spelling repair. */
-function resolve(entries: Entry[], q: string): Entry[] {
+function resolve(entries: Entry[], q: string, language = 'en'): Entry[] {
   const forms = (text: string): Entry[] => {
-    const matches = lookup(entries, text);
+    const matches = lookup(entries, text, language);
     if (matches.length) return matches;
     const { labels, nickname, requires } = everyday(text.replace(/^(?:left|right) /, ''));
     if (labels || nickname || requires) return [];
@@ -1024,27 +1084,27 @@ function resolve(entries: Entry[], q: string): Entry[] {
     if (single !== text) {
       // Demand the whole word: "lats" must not become every lateral structure.
       const known = everyday(single.replace(/^(?:left|right) /, ''));
-      const singles = lookup(entries, single).filter((entry) => known.name || known.labels ||
+      const singles = lookup(entries, single, language).filter((entry) => known.name || known.labels ||
         entry.terms.some((term) => single.split(' ').every((word) => (' ' + term + ' ').includes(' ' + word + ' '))));
       if (singles.length) return singles;
     }
     const tissue = /^(.+?) (muscle|bone)$/.exec(single);
     if (!tissue || everyday(tissue[1]).requires) return [];
     // "Shin muscle" must not return the tibia, so keep only the named tissue.
-    return lookup(entries, tissue[1]).filter((entry) =>
+    return lookup(entries, tissue[1], language).filter((entry) =>
       tissue[2] === 'muscle' ? entry.tissue === 'muscle' : entry.tissue === 'bone');
   };
   const matches = forms(q);
   if (matches.length) return matches;
   const plain = q.replace(/^(?:the|my) /, '');
-  if (plain !== q) return resolve(entries, plain);
+  if (plain !== q) return resolve(entries, plain, language);
   return [...new Set(repairs(entries, q).flatMap(forms))];
 }
 
 /** Up to three structures to offer after a search finds nothing: neighbors of a known
  * gap, then matches for one of the words, then the closest spellings. */
-export function nearMatches(atlas: Atlas, query: string, limit = 3): Concept[] {
-  const entries = indexFor(prepareAtlas(atlas));
+export function nearMatches(atlas: Atlas, query: string, limit = 3, language: string = getLanguage()): Concept[] {
+  const entries = localizedIndexFor(prepareAtlas(atlas), language);
   const q = normalize(query).replace(/^(?:left|right) /, '');
   const found = new Set<Entry>();
   for (const label of nearMissing(q)) {
@@ -1053,7 +1113,7 @@ export function nearMatches(atlas: Atlas, query: string, limit = 3): Concept[] {
   }
   const words = q.split(' ').filter((word) => word.length > 3);
   if (!found.size && words.length > 1) {
-    for (const word of words) for (const entry of resolve(entries, word).slice(0, 1)) found.add(entry);
+    for (const word of words) for (const entry of resolve(entries, word, language).slice(0, 1)) found.add(entry);
   }
   if (!found.size) {
     const { names, folded } = vocabulary(entries);
@@ -1063,7 +1123,7 @@ export function nearMatches(atlas: Atlas, query: string, limit = 3): Concept[] {
       return distance < Infinity ? [{ candidate, distance }] : [];
     })).sort((a, b) => a.distance - b.distance);
     for (const { candidate } of close) {
-      for (const entry of resolve(entries, candidate).slice(0, 1)) found.add(entry);
+      for (const entry of resolve(entries, candidate, language).slice(0, 1)) found.add(entry);
       if (found.size >= limit) break;
     }
   }
@@ -1071,7 +1131,7 @@ export function nearMatches(atlas: Atlas, query: string, limit = 3): Concept[] {
 }
 
 /** Source names remain searchable alongside their clinical and everyday names. */
-export function searchAtlas(raw: Atlas, query: string, _language: 'en' = 'en', limit = 80): Concept[] {
+export function searchAtlas(raw: Atlas, query: string, language: string = getLanguage(), limit = 80): Concept[] {
   const atlas = prepareAtlas(raw);
   const max = Math.max(0, Math.floor(limit));
   if (!max) return [];
@@ -1098,7 +1158,7 @@ export function searchAtlas(raw: Atlas, query: string, _language: 'en' = 'en', l
   const q = normalize(query);
   if (!q) return [];
   const collection = collections.get(collectionNames.get(q) ?? q);
-  const entries = indexFor(atlas);
+  const entries = localizedIndexFor(atlas, language);
   if (collection) {
     return collection
       .map((label) => entries.find((entry) => entry.label === label)?.concept)
@@ -1111,7 +1171,7 @@ export function searchAtlas(raw: Atlas, query: string, _language: 'en' = 'en', l
     : undefined;
   const byId = entries.find((entry) => entry.id === q || (part && entry.concept.id === part.conceptId));
   if (byId) return [byId.concept];
-  return resolve(entries, q).slice(0, max).map((entry) => entry.concept);
+  return resolve(entries, q, language).slice(0, max).map((entry) => entry.concept);
 }
 
 // Filter after preparing source relationships so grouped search results cannot

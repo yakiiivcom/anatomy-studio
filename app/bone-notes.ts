@@ -1,3 +1,5 @@
+import { __, getLanguage } from './i18n/index.ts';
+
 // These notes describe the BoneHub Visible Human Female specimen. The atlas
 // and OpenStax have different conventions for counting a few structures.
 type BoneNote = { text: string; url: string };
@@ -265,11 +267,13 @@ for (const [digits, bone, source] of [
   });
 }
 
-export function boneNote(name: string): BoneNote | undefined {
-  return notes.get(
+export function boneNote(name: string, lang: string = getLanguage()): BoneNote | undefined {
+  const note = notes.get(
     name
       .trim()
       .toLowerCase()
       .replace(/^(left|right) /, ''),
   );
+  if (!note || lang === 'en') return note;
+  return { ...note, text: __(note.text, undefined, lang) };
 }

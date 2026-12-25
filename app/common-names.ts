@@ -1,5 +1,6 @@
 import { pulmonarySegment } from './pulmonary-segments.ts';
 import type { Atlas, Concept } from './anatomy';
+import { __, getLanguage } from './i18n/index.ts';
 
 // The first familiar term is the one shown alongside the anatomical name.
 const terms: Record<string, string[]> = {
@@ -169,9 +170,15 @@ function parse(name: string) {
     );
   return { base, side, part };
 }
-export function familiar(name: string, id?: string) {
+export function familiar(name: string, id?: string, lang: string = getLanguage()) {
   const segment = pulmonarySegment(name, id);
-  if (segment) return { groupId: undefined, ...segment };
+  if (segment) {
+    return {
+      groupId: undefined,
+      ...segment,
+      label: lang === 'en' ? segment.label : __(segment.label, undefined, lang),
+    };
+  }
   const { base, side } = parse(name);
   // A canvas pick can combine heads under their parent name, while search
   // and the member list use the source names for individual heads.
@@ -186,14 +193,16 @@ export function familiar(name: string, id?: string) {
   const names = terms[base] ?? [];
   const tags = group ? [group.name, ...group.aliases] : [];
   const aliases = [...names, ...tags];
+  const rawLabel = group ? 'Part of the ' + group.name.toLowerCase() : names[0];
   return {
     groupId: group?.id,
-    label: group ? 'Part of the ' + group.name.toLowerCase() : names[0],
+    label: rawLabel && lang !== 'en' ? __(rawLabel, undefined, lang) : rawLabel,
     aliases: side ? [...aliases, ...aliases.map((a) => side + ' ' + a)] : aliases,
   };
 }
-export function groupDescription(id: string) {
-  return id.startsWith('GROUP:') ? groups.find((g) => g.id === id.split(':')[1])?.text : undefined;
+export function groupDescription(id: string, lang: string = getLanguage()) {
+  const text = id.startsWith('GROUP:') ? groups.find((g) => g.id === id.split(':')[1])?.text : undefined;
+  return text && lang !== 'en' ? __(text, undefined, lang) : text;
 }
 export function commonGroups(atlas: Atlas): Concept[] {
   const result: Concept[] = [];

@@ -21,6 +21,7 @@ import { displayName, searchAtlas } from './discovery';
 import { SystemGlyph, IconButton } from './controls';
 import { Picker } from './Picker';
 import { SYSTEM_SPREAD, EXPLORE_END, inventoryOrder } from './explosion-layout';
+import { localeFor, useI18n, useLanguage } from './i18n/index';
 
 export type PartFilter = { query: string; system: SystemId | '' };
 export const emptyFilter: PartFilter = { query: '', system: '' };
@@ -34,7 +35,7 @@ export function filterParts(atlas: Atlas, parts: Part[], filter: PartFilter) {
     const content = `${p.name} ${displayName(p.name)} ${p.id} ${p.conceptId}`.toLowerCase();
     return terms.every((token) => content.includes(token));
   });
-  const concepts = searchAtlas(atlas, q, 'en', 32);
+  const concepts = searchAtlas(atlas, q, undefined, 32);
   if (!concepts.length) return found;
   const first = concepts[0];
   const exact = q.length < 5 || q === first.name.toLowerCase() || q === first.id.toLowerCase();
@@ -73,6 +74,8 @@ export function Inventory({
   restore: () => void;
   modal?: boolean;
 }) {
+  const lang = useLanguage();
+  const __ = useI18n();
   const list = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
   const ordered = useMemo(() => inventoryOrder(filtered), [filtered]);
@@ -106,13 +109,13 @@ export function Inventory({
       className="panel layers inventory-index"
       role={modal ? 'dialog' : undefined}
       aria-modal={modal || undefined}
-      aria-label="Parts index"
+      aria-label={__('Parts index')}
     >
       <div className="index-heading">
         <button className="back-link" onClick={exit}>
-          <ChevronLeft /> Back to layers
+          <ChevronLeft /> {__('Back to layers')}
         </button>
-        <IconButton title="Collapse index" onClick={close}>
+        <IconButton title={__('Collapse index')} onClick={close}>
           <X />
         </IconButton>
       </div>
@@ -121,8 +124,8 @@ export function Inventory({
         <input
           type="search"
           value={filter.query}
-          placeholder="Find a visible part"
-          aria-label="Filter visible parts"
+          placeholder={__('Find a visible part')}
+          aria-label={__('Filter visible parts')}
           onChange={(e) => update({ ...filter, query: e.currentTarget.value })}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && ordered[0]) locate(ordered[0]);
@@ -138,12 +141,12 @@ export function Inventory({
         <label>
           <Layers3 />
           <Picker
-            label="Filter inventory by system"
+            label={__('Filter inventory by system')}
             value={filter.system}
             onChange={(system) => update({ ...filter, system: system as SystemId | '' })}
             options={[
-              { value: '', label: `Visible systems (${parts.length.toLocaleString('en-US')})` },
-              ...systems.map((s) => ({ value: s.id, label: `${s.name} (${s.count})` })),
+              { value: '', label: __('Visible systems ({count})', { count: parts.length.toLocaleString(localeFor(lang)) }) },
+              ...systems.map((s) => ({ value: s.id, label: `${systemName(s.id)} (${s.count})` })),
             ]}
           />
           <ChevronDown />
@@ -152,18 +155,22 @@ export function Inventory({
       <div className="index-nav">
         <span>
           {ordered.length
-            ? `List ${start + 1}–${start + shown.length} of ${ordered.length.toLocaleString('en-US')}`
-            : 'No matches'}
+            ? __('List {start}–{end} of {total}', {
+                start: start + 1,
+                end: start + shown.length,
+                total: ordered.length.toLocaleString(localeFor(lang)),
+              })
+            : __('No matches')}
         </span>
         {hidden > 0 && (
           <button className="restore-index" onClick={restore}>
-            Restore {hidden}
+            {__('Restore {count}', { count: hidden })}
           </button>
         )}
-        <IconButton title="Previous parts" disabled={current === 0} onClick={() => navigate(-1)}>
+        <IconButton title={__('Previous parts')} disabled={current === 0} onClick={() => navigate(-1)}>
           <ChevronLeft />
         </IconButton>
-        <IconButton title="Next parts" disabled={current === last} onClick={() => navigate(1)}>
+        <IconButton title={__('Next parts')} disabled={current === last} onClick={() => navigate(1)}>
           <ChevronRight />
         </IconButton>
       </div>
@@ -181,7 +188,7 @@ export function Inventory({
         ))}
         {!ordered.length && (
           <button className="outline" onClick={reset}>
-            Clear filters
+            {__('Clear filters')}
           </button>
         )}
       </div>
@@ -223,16 +230,17 @@ export function SeparationDock({
   redo: () => void;
   restore: () => void;
 }) {
+  const __ = useI18n();
   const open = !!scene.dissection && scene.explode !== 1;
   const grouped = scene.regionLayout === 'back' ? 'Sides' : scene.regionLayout === 'lungs' ? 'Lungs' : scene.regionLayout ? 'Organs' : 'Systems';
   const canGroup = !!scene.regionLayout || systems > 1;
   const groupHint = !canGroup
-    ? 'Separate the visible structures'
-    : grouped === 'Sides' ? 'Move each side away from the spine' : grouped === 'Lungs'
-      ? 'Separate intact lungs from the central airways'
+    ? __('Separate the visible structures')
+    : grouped === 'Sides' ? __('Move each side away from the spine') : grouped === 'Lungs'
+      ? __('Separate intact lungs from the central airways')
       : grouped === 'Organs'
-        ? 'Separate the intact organs'
-        : 'Separate the systems';
+        ? __('Separate the intact organs')
+        : __('Separate the systems');
   const grabScope = scene.grabScope ?? 'organ';
   const percent = Math.min(100, Math.round((scene.explode / EXPLORE_END) * 100));
   const moved = Object.keys(scene.offsets ?? {}).length;
@@ -242,16 +250,16 @@ export function SeparationDock({
   const canUndo = !!scene.moveHistory?.length;
   return (
     <div className="dissection-tools">
-      <div className={`separation float${expanded ? ' is-spread' : ' is-compact'}`} role="group" aria-label="Anatomy layout">
+      <div className={`separation float${expanded ? ' is-spread' : ' is-compact'}`} role="group" aria-label={__('Anatomy layout')}>
         <div className="layout-modes">
           <button
             className="layout-choice"
-            title={incomplete ? 'Bring the whole body back (1)' : open ? 'Put the body back together (1)' : 'Whole body (1)'}
+            title={incomplete ? __('Bring the whole body back (1)') : open ? __('Put the body back together (1)') : __('Whole body (1)')}
             aria-pressed={!incomplete && !open && scene.explode === 0}
             onClick={showWhole}
           >
             <Box />
-            <span>Whole body</span>
+            <span>{__('Whole body')}</span>
           </button>
           <button
             className="layout-choice"
@@ -261,17 +269,17 @@ export function SeparationDock({
             onClick={() => change(SYSTEM_SPREAD, canGroup ? 'system' : 'part')}
           >
             <Layers3 />
-            <span>Pull apart</span>
+            <span>{__('Pull apart')}</span>
           </button>
         </div>
         {expanded && (
           <div className="spacing">
-            <label className="spread-label" htmlFor="spread-anatomy">Spread</label>
+            <label className="spread-label" htmlFor="spread-anatomy">{__('Spread')}</label>
             <input
               id="spread-anatomy"
               type="range"
-              aria-label="Spread anatomy"
-              aria-valuetext={percent + '% spread'}
+              aria-label={__('Spread anatomy')}
+              aria-valuetext={__('{percent}% spread', { percent })}
               min="0"
               max="100"
               value={percent}
@@ -281,18 +289,18 @@ export function SeparationDock({
             />
             <output>{percent}%</output>
             {canUndo && (
-              <IconButton className="dock-undo" title="Undo last move" onClick={undo}>
+              <IconButton className="dock-undo" title={__('Undo last move')} onClick={undo}>
                 <Undo2 />
               </IconButton>
             )}
           </div>
         )}
         {expanded && <div className="dock-actions">
-          <ToolMenu className="movement-menu" label={'Dragging: ' + movementNames[movement]} trigger={
-            <><MovementIcon /><span>{movement === 'rotate' || movement === 'pan' ? movementNames[movement] : 'Move ' + movement}</span><ChevronDown /></>
+          <ToolMenu className="movement-menu" label={__('Dragging: {mode}', { mode: __(movementNames[movement]) })} trigger={
+            <><MovementIcon /><span>{movement === 'rotate' || movement === 'pan' ? __(movementNames[movement]) : __('Move ' + movement)}</span><ChevronDown /></>
           }>
             <button aria-pressed={movement === 'rotate'} onClick={() => update({ moveParts: false, pan: false })}>
-              <Orbit /> {movementNames.rotate} {movement === 'rotate' ? <Check /> : <kbd>O</kbd>}
+              <Orbit /> {__(movementNames.rotate)} {movement === 'rotate' ? <Check /> : <kbd>O</kbd>}
             </button>
             {(
               [
@@ -303,16 +311,16 @@ export function SeparationDock({
             ).map(([scope, key]) => (
               <button key={scope} aria-pressed={movement === scope}
                 onClick={() => update({ grabScope: scope, dissection: true, moveParts: true, pan: false, rotate: false })}>
-                <Move /> {movementNames[scope]} {movement === scope ? <Check /> : <kbd>{key}</kbd>}
+                <Move /> {__(movementNames[scope])} {movement === scope ? <Check /> : <kbd>{key}</kbd>}
               </button>
             ))}
             {!!(scene.moveHistory?.length || scene.redoHistory?.length || moved || scene.anchor?.length) && (
               <>
                 <hr />
-                <button disabled={!scene.moveHistory?.length} onClick={undo}><Undo2 /> Undo move <kbd>Z</kbd></button>
-                <button disabled={!scene.redoHistory?.length} onClick={redo}><Redo2 /> Redo move <kbd>Y</kbd></button>
+                <button disabled={!scene.moveHistory?.length} onClick={undo}><Undo2 /> {__('Undo move')} <kbd>Z</kbd></button>
+                <button disabled={!scene.redoHistory?.length} onClick={redo}><Redo2 /> {__('Redo move')} <kbd>Y</kbd></button>
                 <button disabled={!moved && !scene.anchor?.length} onClick={restore}>
-                  <RotateCcw /> Put back <kbd>X</kbd>
+                  <RotateCcw /> {__('Put back')} <kbd>X</kbd>
                 </button>
               </>
             )}

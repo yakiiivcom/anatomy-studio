@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import { HINTS, currentHint, followHints, hintText, type HintProgress, type HintState } from './first-hints';
+import { useI18n, useLanguage } from './i18n/index';
 import './first-hints.css';
 
 type Direction = [number, number, number];
 export type TurnListener = (...to: Direction) => void;
-const controlNames = /(Show all|Systems|Layers|Heart)/;
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function FirstHints({
   progress,
@@ -33,6 +34,8 @@ export function FirstHints({
   onFinish: () => void;
   onDismiss: () => void;
 }) {
+  const lang = useLanguage();
+  const __ = useI18n();
   const [turns, setTurns] = useState(progress.last?.turns ?? 0);
   const [typing, setTyping] = useState(false);
   const full = { ...state, turns };
@@ -88,17 +91,30 @@ export function FirstHints({
   }, [turn, facing]);
 
   if (hidden || !id) return null;
-  const { act, keys } = hintText(id, state.listOpen);
+  const { act, keys } = hintText(id, state.listOpen, lang);
   const step = Math.min(next.done.length + 1, HINTS.length);
   const line = typing && keys ? keys : act;
   const other = touch || !keys ? '' : typing ? act : keys;
+  const highlighted = Array.from(
+    new Set([
+      'Show all',
+      'Systems',
+      'Layers',
+      'Heart',
+      __('Show all'),
+      __('Systems'),
+      __('Layers'),
+      __('Heart'),
+    ]),
+  ).sort((a, b) => b.length - a.length);
+  const controlNames = new RegExp(`(${highlighted.map(escapeRegExp).join('|')})`);
   return (
     <div className="explore-hint first-hint float">
       <span className="hint-steps" aria-hidden="true">
         {HINTS.map((hint, i) => <i key={hint} data-on={i < step || undefined} />)}
       </span>
       <span role="status" aria-atomic="true">
-        <span className="hint-spoken">Hint {step} of {HINTS.length}. </span>
+        <span className="hint-spoken">{__('Hint {step} of {total}.', { step, total: HINTS.length })} </span>
         <span className="hint-line" key={line}>
           {line.split(controlNames).map((text, i) => i % 2 ? <strong key={i}>{text}</strong> : text)}
         </span>
@@ -107,12 +123,14 @@ export function FirstHints({
       <button
         type="button"
         className="hint-close"
-        aria-label="Hide hints"
-        title="Hide hints"
+        aria-label={__('Hide hints')}
+        title={__('Hide hints')}
         onClick={(event) => {
           // From the keyboard, continue at the control that brings the hints back.
           if (event.detail === 0)
-            document.querySelector<HTMLElement>('.tools [aria-label="Controls and guide"]')?.focus();
+            document
+              .querySelector<HTMLElement>(`.tools [aria-label="${__('Controls and guide').replace(/"/g, '\\"')}"]`)
+              ?.focus();
           onDismiss();
         }}
       >

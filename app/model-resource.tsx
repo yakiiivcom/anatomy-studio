@@ -4,21 +4,23 @@ import { prepareAtlas } from './discovery';
 import { neededChunks } from './model-download';
 import { studyPackFor } from './study-pack';
 import { createProgress, type Progress } from './view-progress';
+import { __, useI18n } from './i18n/index';
 
 export function ModelProgress({ progress, streaming, comparison }: {
   progress: Progress;
   streaming?: boolean;
   comparison?: boolean;
 }) {
+  const translate = useI18n();
   const percent = useSyncExternalStore(progress.subscribe, progress.value);
   if (streaming && percent > 0)
-    return <progress className="stream-progress" aria-label="Loading anatomy" max="100" value={percent} />;
+    return <progress className="stream-progress" aria-label={translate('Loading anatomy')} max="100" value={percent} />;
   const meter = <>
     <b>{percent}%</b>
-    <progress aria-label="Loading anatomy" max="100" value={percent} />
+    <progress aria-label={translate('Loading anatomy')} max="100" value={percent} />
   </>;
   if (comparison) return meter;
-  return <div className="loading" role="status"><span>Preparing the anatomy</span>{meter}</div>;
+  return <div className="loading" role="status"><span>{translate('Preparing the anatomy')}</span>{meter}</div>;
 }
 
 export function useModel(cache: Map<string, Atlas>, key: string, url: string | null, reload: number, block?: string) {
@@ -48,7 +50,7 @@ export function useModel(cache: Map<string, Atlas>, key: string, url: string | n
         setLoaded(atlas);
       })
       .catch(() => {
-        if (!signal.aborted) setError('The model could not load. Check your connection and try again.');
+        if (!signal.aborted) setError(__('The model could not load. Check your connection and try again.'));
       });
     return () => controller.abort();
   }, [cache, key, url, reload, block]);

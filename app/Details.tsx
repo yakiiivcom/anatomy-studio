@@ -46,6 +46,7 @@ import { buildInaccuracyUrl } from './report-issue';
 
 import type { Practical } from './practicals';
 import { plainSummary } from './plain-summaries';
+import { localeFor, useI18n, useLanguage } from './i18n/index';
 import './inspector.css';
 const Pathways = lazy(() => import('./Pathways').then(m => ({ default: m.Pathways })));
 const RelatedStudy = lazy(() => import('./RelatedStudy'));
@@ -170,6 +171,8 @@ export function Details({
   pinned: boolean;
   pin: () => void;
 }) {
+  const lang = useLanguage();
+  const __ = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [selfTest, setSelfTest] = useState(() => {
     try {
@@ -265,7 +268,7 @@ export function Details({
   const hd = useSyncExternalStore(subscribeHdStatus, getHdStatus, getHdStatus);
   const regions = useMemo(
     () => getRegions(atlas).slice().sort((a, b) => a.elements.length - b.elements.length),
-    [atlas],
+    [atlas, lang],
   );
   const first = parts[0];
   const inspectorLookup = useMemo(() => {
@@ -363,7 +366,7 @@ export function Details({
       parentGroup: descParent ?? enclosing[0],
       region,
     };
-  }, [atlas.concepts, concept, first, regions]);
+  }, [atlas.concepts, concept, first, regions, lang]);
   if (!first) return null;
   const hdActive =
     scene.isolate && hd.active && parts.some((p) => hd.partIds.includes(p.id));
@@ -445,12 +448,12 @@ export function Details({
       : '';
   const fallbackContextLabel =
     parentGroup && region
-      ? `Part of ${displayName(parentGroup.name)} · ${region.title}`
+      ? `${__('Part of {name}', { name: displayName(parentGroup.name) })} · ${region.title}`
       : parentGroup
-        ? `Part of ${displayName(parentGroup.name)}`
+        ? __('Part of {name}', { name: displayName(parentGroup.name) })
         : region
           ? `${region.title} · ${systemName(id)}`
-          : `${systemName(id)} overview`;
+          : __('{system} overview', { system: systemName(id) });
   const description =
     groupText ??
     note?.text ??
@@ -462,7 +465,7 @@ export function Details({
           ? explanation(concept.name, id, atlas.sex)
           : '');
   const sourceNotice = illustrated.length
-    ? comparison ? 'Source comparison · Overlaps' : 'Teaching diagram · Not to scale'
+    ? comparison ? __('Source comparison · Overlaps') : __('Teaching diagram · Not to scale')
     : fitSummary(atlas.sex, parts, isBoneHub);
   const limitation = illustrated.length
     ? comparison
@@ -471,33 +474,33 @@ export function Details({
     : sourceNotice ? fitNote ?? explanationOfFit : undefined;
   const sourceDetails = (
     <details className="structure-source">
-      <summary>{sourceNotice ?? (sources.size === 1 ? 'Source: ' + actual : sources.size + ' sources')} <ChevronDown aria-hidden="true" /></summary>
+      <summary>{sourceNotice ?? (sources.size === 1 ? __('Source: {source}', { source: actual }) : __('{count} sources', { count: sources.size }))} <ChevronDown aria-hidden="true" /></summary>
       {limitation && <div>{limitation}</div>}
       <dl className="meta-grid">
-        <dt>{'Atlas reference'}</dt>
+        <dt>{__('Atlas reference')}</dt>
         <dd dir="ltr">
-          {groupText ? 'Muscle group' : concept.id.startsWith('MUSCLE:') ? 'Combined heads' : concept.id}
+          {groupText ? __('Muscle group') : concept.id.startsWith('MUSCLE:') ? __('Combined heads') : concept.id}
         </dd>
-        <dt>{'Source'}</dt>
+        <dt>{__('Source')}</dt>
         <dd>{actual}</dd>
-        <dt>{'Provenance'}</dt>
+        <dt>{__('Provenance')}</dt>
         <dd>
           {prov.label}
           {hdActive && (
             <span
               className="hd-tag"
-              title={`High-detail isolated mesh (${hd.hdTris.toLocaleString('en-US')} triangles vs ${hd.baseTris.toLocaleString('en-US')} whole-body)`}
+              title={`High-detail isolated mesh (${hd.hdTris.toLocaleString(localeFor(lang))} triangles vs ${hd.baseTris.toLocaleString(localeFor(lang))} whole-body)`}
             >
               HD
             </span>
           )}
           <small>{registration && prov.label === 'Native' ? 'Human Reference Atlas geometry with the adaptations described above.' : prov.detail}</small>
-          {parts.length === 1 && first.sourceMeshId && <small>Original mesh {first.sourceMeshId}</small>}
+          {parts.length === 1 && first.sourceMeshId && <small>{__('Original mesh {id}', { id: first.sourceMeshId })}</small>}
         </dd>
       </dl>
       <div className="source-links">
         <a className="ref-link" href="./ATTRIBUTION.md" rel="noopener noreferrer" target="_blank">
-          Sources and licenses
+          {__('Sources and licenses')}
         </a>
       </div>
     </details>
@@ -537,13 +540,20 @@ export function Details({
   const testable = !!card && !illustrated.length && !!(card.function || reference.length);
   const concealed = testable && selfTest && !revealedFacts;
   // Name only what this card holds.
-  const referenceTitle = reference.length > 2 ? 'Attachments and supply'
-    : reference.map(([label], i) => (i ? label.toLowerCase() : label)).join(' and ').replace('Nerve supply and blood', 'Nerve and blood');
+  const referenceTitle = reference.length === 0
+    ? ''
+    : reference.length > 2
+      ? __('Attachments and supply')
+      : reference.length === 1
+        ? __(reference[0][0])
+        : reference[0][0] === 'Nerve supply' && reference[1][0] === 'Blood supply'
+          ? __('Nerve and blood supply')
+          : reference.map(([label]) => __(label)).join(' · ');
   const plain = illustrated.length ? undefined : plainSummary(concept.name) ?? (parts.length === 1 ? plainSummary(first.name) : undefined);
   // Attachments are the main fact for a muscle. For other structures they can wait.
   const muscle = first.system === 'muscular' || first.system === 'donor-muscle';
   return (
-    <aside key={concept.id} className="details panel reader" data-expanded={expanded} aria-label={'Selected structure'} onKeyDown={(event) => {
+    <aside key={concept.id} className="details panel reader" data-expanded={expanded} aria-label={__('Selected structure')} onKeyDown={(event) => {
       if (event.key !== 'Escape' || event.defaultPrevented ||
           event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ||
           event.target instanceof HTMLSelectElement) return;
@@ -558,7 +568,7 @@ export function Details({
       <button
         type="button"
         className="detail-grip"
-        aria-label={expanded ? 'Collapse details' : 'Expand details'}
+        aria-label={expanded ? __('Collapse details') : __('Expand details')}
         aria-expanded={expanded}
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0) return;
@@ -583,33 +593,33 @@ export function Details({
       <div className="panel-head">
         <span className="detail-type">
           <SystemGlyph id={id} />
-          {scene.isolate ? <strong role="status">Shown alone · </strong> : scene.ghost ? <strong role="status">Rest faded · </strong> : null}
-          {syss.size === 1 ? systemName(id) : 'Anatomy'}
+          {scene.isolate ? <strong role="status">{__('Shown alone ·')} </strong> : scene.ghost ? <strong role="status">{__('Rest faded ·')} </strong> : null}
+          {syss.size === 1 ? systemName(id) : __('Anatomy')}
         </span>
         {(canGoBack || canGoForward) && (
           <>
-            <IconButton title="Previous structure (Alt+←)" disabled={!canGoBack} onClick={() => onBack?.()}>
+            <IconButton title={__('Previous structure (Alt+←)')} disabled={!canGoBack} onClick={() => onBack?.()}>
               <ChevronLeft />
             </IconButton>
-            <IconButton title="Next structure (Alt+→)" disabled={!canGoForward} onClick={() => onForward?.()}>
+            <IconButton title={__('Next structure (Alt+→)')} disabled={!canGoForward} onClick={() => onForward?.()}>
               <ChevronRight />
             </IconButton>
           </>
         )}
-        <IconButton title={pinned ? 'Remove bookmark' : 'Save structure'} onClick={pin} active={pinned}>
+        <IconButton title={pinned ? __('Remove bookmark') : __('Save structure')} onClick={pin} active={pinned}>
           {pinned ? <BookmarkCheck /> : <Bookmark />}
         </IconButton>
         <div className="detail-more" ref={moreButton}>
-          <button type="button" className="icon-button" title="More tools" aria-label="More tools"
+          <button type="button" className="icon-button" title={__('More tools')} aria-label={__('More tools')}
             aria-expanded={more} aria-controls="detail-tools" onClick={() => setMore(!more)}>
             <Ellipsis />
           </button>
         </div>
-        <Close label={'Clear selection'} onClick={closeInspector} />
+        <Close label={__('Clear selection')} onClick={closeInspector} />
       </div>
       <div className="detail-tools-anchor">
         {more && (
-          <div className="detail-tools" id="detail-tools" role="group" aria-label="More tools"
+          <div className="detail-tools" id="detail-tools" role="group" aria-label={__('More tools')}
             onClick={(event) => { if (event.target !== event.currentTarget) closeTools(); }}
             onBlur={(event) => {
               const next = event.relatedTarget;
@@ -617,20 +627,20 @@ export function Details({
             }}>
             {labelControl && (
               <button type="button" data-active={labelControl.active} onClick={labelControl.toggle}>
-                <Pin aria-hidden="true" /> {labelControl.active ? 'Unpin label' : 'Pin label'}
+                <Pin aria-hidden="true" /> {labelControl.active ? __('Unpin label') : __('Pin label')}
               </button>
             )}
             {testable && (
               <button type="button" data-active={selfTest} onClick={toggleSelfTest}>
-                {selfTest ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />} {selfTest ? 'Turn off self-test' : 'Self-test'}
+                {selfTest ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />} {selfTest ? __('Turn off self-test') : __('Self-test')}
               </button>
             )}
-            {copyLink && <button type="button" onClick={copyLink}><Link2 aria-hidden="true" /> Copy link</button>}
+            {copyLink && <button type="button" onClick={copyLink}><Link2 aria-hidden="true" /> {__('Copy link')}</button>}
             {copyAnki && (
-              <button type="button" title="Copy as tab-separated text" onClick={copyCard}><Copy aria-hidden="true" /> Copy Anki card</button>
+              <button type="button" title={__('Copy as tab-separated text')} onClick={copyCard}><Copy aria-hidden="true" /> {__('Copy Anki card')}</button>
             )}
-            <a href={reportUrl} rel="noopener noreferrer" target="_blank" title="Opens GitHub">
-              <Flag aria-hidden="true" /> Report a problem
+            <a href={reportUrl} rel="noopener noreferrer" target="_blank" title={__('Opens GitHub')}>
+              <Flag aria-hidden="true" /> {__('Report a problem')}
             </a>
           </div>
         )}
@@ -641,7 +651,7 @@ export function Details({
         </div>
         {returnGroup ? (
           <button type="button" className="common-name parent-return"
-            aria-label={`Return to ${displayName(returnGroup.name)}`}
+            aria-label={__('Return to {name}', { name: displayName(returnGroup.name) })}
             onClick={() => {
               pendingSelection.current = returnGroup.elements[0];
               memberParent.current = null;
@@ -652,30 +662,30 @@ export function Details({
         ) : common && <div className="common-name">{common}</div>}
         {plain && <p className="plain-summary">{plain}</p>}
         {thoraxTopic && <button className="outline guide-context" onClick={()=>compareSource(thoraxTopic)}>
-          Open focused teaching diagram
+          {__('Open focused teaching diagram')}
         </button>}
         {guide && (
           <>
             <details className="members">
-              <summary>Inspect diagram and landmarks <ChevronDown /></summary>
+              <summary>{__('Inspect diagram and landmarks')} <ChevronDown /></summary>
               {guide.elements.map(id => {
                 const part = partLookup.get(id);
                 return part && (
                   <button key={id} onClick={() => selectRelated(id)} aria-pressed={concept.elements.includes(id)}>
-                    {isGuide(id) && !isComparison(id) ? 'Diagram · ' : ''}{displayName(part.name)}
+                    {isGuide(id) && !isComparison(id) ? `${__('Diagram')} · ` : ''}{displayName(part.name)}
                     <ChevronRight />
                   </button>
                 );
               })}
             </details>
             {returnToThorax && (
-              <button className="outline guide-context" onClick={returnToThorax}>Inspect in thorax</button>
+              <button className="outline guide-context" onClick={returnToThorax}>{__('Inspect in thorax')}</button>
             )}
             {alternative && <button className="outline guide-context" onClick={() => compareSource(alternative)}>
-              {comparison ? 'Return to teaching diagram' : 'Compare BodyParts3D 4.3'}
+              {comparison ? __('Return to teaching diagram') : __('Compare BodyParts3D 4.3')}
             </button>}
             <button className="outline guide-context" onClick={changeContext}>
-              {scene.only ? 'Show in body' : 'Show nearby landmarks'}
+              {scene.only ? __('Show in body') : __('Show nearby landmarks')}
             </button>
           </>
         )}
@@ -691,12 +701,12 @@ export function Details({
               <Suspense fallback={null}><SanView /></Suspense>
             )}
             {practice?.options.every(id => partLookup.has(id)) && (
-              <section className="landmark-practice" aria-label="Landmark practice">
-                <strong>Find the landmarks</strong>
+              <section className="landmark-practice" aria-label={__('Landmark practice')}>
+                <strong>{__('Find the landmarks')}</strong>
                 <p>{practice.limit}</p>
                 {practicing ? <>
                   <p>{practice.question}</p>
-                  <small>Select a structure on the model or in the list below. This practice is ungraded.</small>
+                  <small>{__('Select a structure on the model or in the list below. This practice is ungraded.')}</small>
                   {practice.options.map(id => (
                     <button type="button" key={id} aria-pressed={scene.selected.includes(id)}
                       onClick={() => onPractice(practice.options,id)}>
@@ -705,12 +715,12 @@ export function Details({
                   ))}
                   <div aria-live="polite">
                     {scene.selected.length > 0 && <p>{scene.selected.includes(practice.answer)
-                      ? 'Correct. ' + practice.explanation
-                      : 'You selected ' + displayName(partLookup.get(scene.selected[0])!.name) + '. Try another landmark.'}</p>}
+                      ? `${__('Correct.')} ${practice.explanation}`
+                      : __('You selected {name}. Try another landmark.', { name: displayName(partLookup.get(scene.selected[0])!.name) })}</p>}
                   </div>
-                  <button type="button" onClick={onRestorePath}>Return to diagram</button>
-                  <a className="ref-link" href={practice.source} target="_blank" rel="noopener noreferrer">Anatomy reference</a>
-                </> : <button type="button" onClick={() => onPractice(practice.options)}>Practice without markers</button>}
+                  <button type="button" onClick={onRestorePath}>{__('Return to diagram')}</button>
+                  <a className="ref-link" href={practice.source} target="_blank" rel="noopener noreferrer">{__('Anatomy reference')}</a>
+                </> : <button type="button" onClick={() => onPractice(practice.options)}>{__('Practice without markers')}</button>}
               </section>
             )}
             {check && !practicing && (
@@ -719,7 +729,7 @@ export function Details({
                 <p>{check[1]}</p>
                 {activeTopic && checkSources[activeTopic.id] && (
                   <a className="ref-link" target="_blank" rel="noopener noreferrer" href={checkSources[activeTopic.id]}>
-                    Anatomy reference
+                    {__('Anatomy reference')}
                   </a>
                 )}
               </details>
@@ -732,26 +742,26 @@ export function Details({
             {cardParent && (
               <span className="category">
                 {region
-                  ? `Part of ${displayName(cardParent.name)} · ${region.title}`
-                  : `Part of ${displayName(cardParent.name)}`}
+                  ? `${__('Part of {name}', { name: displayName(cardParent.name) })} · ${region.title}`
+                  : __('Part of {name}', { name: displayName(cardParent.name) })}
               </span>
             )}
             {concealed ? (
               <div className="self-test-panel">
                 <button type="button" className="self-test-reveal" onClick={() => setRevealedFacts(true)}>
                   <Eye aria-hidden="true" />
-                  <span>Reveal details</span>
+                  <span>{__('Reveal details')}</span>
                 </button>
-                <button type="button" className="text-action" onClick={toggleSelfTest}>Turn off self-test</button>
+                <button type="button" className="text-action" onClick={toggleSelfTest}>{__('Turn off self-test')}</button>
               </div>
             ) : card.function && (
               <dl className="inspector-function">
-                <dt>What it does</dt>
+                <dt>{__('What it does')}</dt>
                 <dd>{card.function}</dd>
               </dl>
             )}
             {card.function && !concealed
-              ? <dl className="inspector-function"><dt>Description</dt><dd className="medical-summary">{card.summary}</dd></dl>
+              ? <dl className="inspector-function"><dt>{__('Description')}</dt><dd className="medical-summary">{card.summary}</dd></dl>
               : <p className="medical-summary">{card.summary}</p>}
           </>
         ) : (
@@ -768,7 +778,7 @@ export function Details({
             <dl className="medical-facts">
               {reference.map(([label, text]) => (
                 <div className="medical-fact" key={label}>
-                  {reference.length > 1 && <dt>{label}</dt>}
+                  {reference.length > 1 && <dt>{__(label)}</dt>}
                   <dd>{text}</dd>
                 </div>
               ))}
@@ -776,7 +786,7 @@ export function Details({
           </Section>
         )}
         {parts.length > 1 && !(guide && illustrated.length) && (
-          <Section id={groupText ? 'group-members' : 'members'} className="members" title={`Included structures (${parts.length})`} open={!!groupText}>
+          <Section id={groupText ? 'group-members' : 'members'} className="members" title={__('Included structures ({count})', { count: parts.length })} open={!!groupText}>
             {parts.map((p) => (
               <button
                 key={p.id}
@@ -797,10 +807,10 @@ export function Details({
           </Section>
         )}
         {!illustrated.length && neighbors.length > 0 && (
-          <Section id="neighbors" className="members" title="Nearby structures" open={!reference.length && !groupText && !card}>
-            <small className="neighbor-note">In the reference pose. {neighbors.some(n => n.sampled)
-              ? 'Estimated from sampled surfaces and bounds before moving or slicing. Proximity does not establish contact.'
-              : 'Estimated from model bounds before moving or slicing. Overlap does not establish contact.'}</small>
+          <Section id="neighbors" className="members" title={__('Nearby structures')} open={!reference.length && !groupText && !card}>
+            <small className="neighbor-note">{neighbors.some(n => n.sampled)
+              ? __('In the reference pose. Estimated from sampled surfaces and bounds before moving or slicing. Proximity does not establish contact.')
+              : __('In the reference pose. Estimated from model bounds before moving or slicing. Overlap does not establish contact.')}</small>
             {neighbors.map((n) => {
               const targetId = neighborPartId(atlas, n, visiblePartIds);
               return (
@@ -817,7 +827,7 @@ export function Details({
                   onBlur={() => onHoverPreview?.(null)}
                   className="neighbor-item"
                 >
-                  <span className="neighbor-relation">{n.relation ?? n.direction}</span>
+                  <span className="neighbor-relation">{__(n.relation ?? n.direction)}</span>
                   <span className="neighbor-name">{displayName(n.concept.name)}</span>
                   <ChevronRight aria-hidden="true" />
                 </button>
@@ -831,13 +841,13 @@ export function Details({
           </Suspense>
         )}
         {!illustrated.length && card?.explore && (
-          <Section id="explore" title="Try in 3D"><p>{card.explore}</p></Section>
+          <Section id="explore" title={__('Try in 3D')}><p>{card.explore}</p></Section>
         )}
         {!illustrated.length && card?.clinical && (
-          <Section id="clinical" title="Clinical notes"><p>{card.clinical}</p></Section>
+          <Section id="clinical" title={__('Clinical notes')}><p>{card.clinical}</p></Section>
         )}
         {!isBoneHub && !illustrated.length && !concept.id.startsWith('SYS:') && atlas.sex && (
-          <Section id="labs" className="lab-section" title="Study in a lab">
+          <Section id="labs" className="lab-section" title={__('Study in a lab')}>
             <Suspense fallback={null}>
               <RelatedStudy sex={atlas.sex} ids={concept.elements} open={openLab} quiz={openQuiz} />
             </Suspense>
@@ -850,7 +860,7 @@ export function Details({
         )}
         {note && (
           <a className="ref-link" href={note.url} rel="noopener noreferrer" target="_blank">
-            {note.url.includes('openstax') ? 'OpenStax' : 'Specimen notes'}
+            {note.url.includes('openstax') ? 'OpenStax' : __('Specimen notes')}
           </a>
         )}
         {!sourceNotice && sourceDetails}
@@ -859,35 +869,35 @@ export function Details({
         {scene.dissection && !scene.isolate && (
           <div className="actions-row dissection-actions">
             <button className="outline" onClick={anchor} aria-pressed={held(scene)}>
-              {held(scene) ? 'Release anchor' : 'Hold in place'}
+              {held(scene) ? __('Release anchor') : __('Hold in place')}
             </button>
             {concept.elements.some((el) => !!scene.offsets?.[el]) && (
               <button className="outline" onClick={restorePart}>
                 <Undo2 />
-                Put back
+                {__('Put back')}
               </button>
             )}
           </div>
         )}
         <button className="primary" onClick={isolate}
-          title={scene.isolate ? 'Bring the other structures back (I)' : 'Hide everything else (I)'}>
+          title={scene.isolate ? __('Bring the other structures back (I)') : __('Hide everything else (I)')}>
           {scene.isolate ? <Undo2 aria-hidden="true" /> : <Box aria-hidden="true" />}
-          {scene.isolate ? 'Show all' : 'See it alone'}
+          {scene.isolate ? __('Show all') : __('See it alone')}
         </button>
         <div className="actions-row">
-          <button className="outline" onClick={focus} title="Center the view on this structure (F)">
+          <button className="outline" onClick={focus} title={__('Center the view on this structure (F)')}>
             <LocateFixed aria-hidden="true" />
-            {scene.explode === 1 && !scene.isolate ? 'Find in body' : 'Zoom to it'}
+            {scene.explode === 1 && !scene.isolate ? __('Find in body') : __('Zoom to it')}
           </button>
           {ghost && !scene.isolate && (
-            <button className="outline" onClick={ghost} data-active={!!scene.ghost} title={scene.ghost ? 'Show the other structures in full (G)' : 'Fade surrounding anatomy (G)'}>
+            <button className="outline" onClick={ghost} data-active={!!scene.ghost} title={scene.ghost ? __('Show the other structures in full (G)') : __('Fade surrounding anatomy (G)')}>
               <Layers3 aria-hidden="true" />
-              {scene.ghost ? 'Show all' : 'Fade the rest'}
+              {scene.ghost ? __('Show all') : __('Fade the rest')}
             </button>
           )}
-          <button className="outline" onClick={hide} title="Hide this structure (H)">
+          <button className="outline" onClick={hide} title={__('Hide this structure (H)')}>
             <EyeOff aria-hidden="true" />
-            Hide
+            {__('Hide')}
           </button>
         </div>
       </div>
