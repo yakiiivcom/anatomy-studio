@@ -116,26 +116,25 @@ export function Library({
   const fileInput = useRef<HTMLInputElement>(null);
   const completed = path.filter((u) => records[u.id]?.score != null);
   const due = path.filter((u) => isDueForReview(records[u.id]));
-  const needle = query.toLowerCase().trim();
+  const normalizeSearch = (text: string) => text.toLowerCase().replace(/ё/g, 'е');
+  const needle = normalizeSearch(query.trim());
+  const matchesTexts = (texts: string[]) =>
+    !needle || texts.some((text) => normalizeSearch(text).includes(needle) || normalizeSearch(__(text)).includes(needle));
   const choices = chapters
     .map((b) => {
-      const blockMatch = [b.title, b.summary, ...b.systems, ...b.sections.flatMap((s) => [s.title, s.text])]
-        .join(' ')
-        .toLowerCase()
-        .includes(needle);
+      const blockMatch =
+        !!needle &&
+        matchesTexts([b.title, b.summary, ...b.systems, ...b.sections.flatMap((s) => [s.title, s.text])]);
       return {
         ...b,
-        blockMatch: !!needle && blockMatch,
+        blockMatch,
         labs: b.labs.filter((u) => {
           if (maleOnly && u.sex !== 'male') return false;
           if (filter === 'review' && !isDueForReview(records[u.id])) return false;
           if (filter === 'open' && records[u.id]?.score != null) return false;
           return (
             blockMatch ||
-            [u.title, u.region, u.summary, ...u.objectives, ...u.steps.flatMap((s) => [s.title, s.text])]
-              .join(' ')
-              .toLowerCase()
-              .includes(needle)
+            matchesTexts([u.title, u.region, u.summary, ...u.objectives, ...u.steps.flatMap((s) => [s.title, s.text])])
           );
         }),
       };
